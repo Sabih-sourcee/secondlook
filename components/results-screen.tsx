@@ -1,16 +1,30 @@
 "use client";
 
-import { ChevronRight, Download, Search, ShieldCheck, Wand2 } from "lucide-react";
+import {
+  ChevronRight,
+  Download,
+  Search,
+  ShieldCheck,
+  Wand2,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 import { scoreFor } from "@/lib/data";
 import type { Finding, Project } from "@/lib/types";
 import { SeverityChip, VerdictChip, card, counts } from "./ui";
 
-const FILTERS = ["All", "Confirmed", "Dismissed", "High", "Medium", "Low"] as const;
+const FILTERS = [
+  "All",
+  "Confirmed",
+  "Dismissed",
+  "High",
+  "Medium",
+  "Low",
+] as const;
 
 export function ResultsScreen({
   project,
   findings,
+  durationLabel,
   onOpen,
   onApplyAll,
   onExport,
@@ -18,6 +32,7 @@ export function ResultsScreen({
 }: {
   project: Project;
   findings: Finding[];
+  durationLabel?: string;
   onOpen: (id: string) => void;
   onApplyAll: () => void;
   onExport: () => void;
@@ -26,7 +41,9 @@ export function ResultsScreen({
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("All");
   const [query, setQuery] = useState("");
   const { confirmed, dismissed, applied } = counts(findings);
-  const score = scoreFor(applied.length, confirmed.length);
+  const rawScore =
+    confirmed.length === 0 ? 100 : scoreFor(applied.length, confirmed.length);
+  const score = Number.isFinite(rawScore) ? rawScore : 100;
   const ready = confirmed.filter((f) => !f.applied).length;
 
   const rows = useMemo(() => {
@@ -51,9 +68,13 @@ export function ResultsScreen({
       <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
         <div>
           <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[rgba(24,24,27,0.55)]">
-            Verification complete <span className="px-1">/</span> {project.source === "demo" ? "2m 14s" : "just now"}
+            Verification complete <span className="px-1">/</span>{" "}
+            {durationLabel ??
+              (project.source === "demo" ? "2m 14s" : "just now")}
           </p>
-          <h1 className="mt-1 text-[32px] font-semibold leading-10 tracking-[-0.02em]">Scan complete: {project.name}</h1>
+          <h1 className="mt-1 text-[32px] font-semibold leading-10 tracking-[-0.02em]">
+            Scan complete: {project.name}
+          </h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -83,10 +104,19 @@ export function ResultsScreen({
       </div>
 
       <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-12">
-        <div className={`${card} flex flex-col items-center gap-6 p-6 sm:flex-row lg:col-span-8`}>
+        <div
+          className={`${card} flex flex-col items-center gap-6 p-6 sm:flex-row lg:col-span-8`}
+        >
           <div className="relative h-32 w-32 shrink-0">
             <svg className="h-full w-full -rotate-90" viewBox="0 0 120 120">
-              <circle cx="60" cy="60" r={r} fill="none" stroke="rgba(24,24,27,0.08)" strokeWidth="10" />
+              <circle
+                cx="60"
+                cy="60"
+                r={r}
+                fill="none"
+                stroke="rgba(24,24,27,0.08)"
+                strokeWidth="10"
+              />
               <circle
                 cx="60"
                 cy="60"
@@ -102,16 +132,23 @@ export function ResultsScreen({
             <div className="absolute inset-0 flex flex-col items-center justify-center">
               <span className="text-2xl font-semibold tabular-nums">
                 {score}
-                <span className="text-[13px] font-normal text-[rgba(24,24,27,0.55)]">/100</span>
+                <span className="text-[13px] font-normal text-[rgba(24,24,27,0.55)]">
+                  /100
+                </span>
               </span>
-              <span className="text-[11px] font-medium text-[#F2836B]">Safer</span>
+              <span className="text-[11px] font-medium text-[#F2836B]">
+                Safer
+              </span>
             </div>
           </div>
           <div className="flex flex-1 flex-col gap-4">
             <div>
-              <p className="text-xs font-medium text-[rgba(24,24,27,0.55)]">Posture summary</p>
+              <p className="text-xs font-medium text-[rgba(24,24,27,0.55)]">
+                Posture summary
+              </p>
               <p className="mt-1 text-base font-semibold text-[#18181B]">
-                {confirmed.length} real issues found, {dismissed.length} false alarms dismissed, {project.files.length} files checked
+                {confirmed.length} real issues found, {dismissed.length} false
+                alarms dismissed, {project.files.length} files checked
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -131,9 +168,13 @@ export function ResultsScreen({
           </div>
         </div>
 
-        <div className={`${card} flex flex-col justify-between gap-4 p-6 lg:col-span-4`}>
+        <div
+          className={`${card} flex flex-col justify-between gap-4 p-6 lg:col-span-4`}
+        >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[rgba(24,24,27,0.55)]">Agent triage</span>
+            <span className="text-xs font-medium text-[rgba(24,24,27,0.55)]">
+              Agent triage
+            </span>
             <span className="rounded-full bg-[rgba(24,24,27,0.06)] px-2.5 py-1 text-[11px] font-medium text-[rgba(24,24,27,0.62)]">
               Verified
             </span>
@@ -146,7 +187,9 @@ export function ResultsScreen({
                 </span>
                 <span className="text-sm">Finder</span>
               </div>
-              <span className="text-[13px] text-[rgba(24,24,27,0.55)]">{findings.length} candidates flagged</span>
+              <span className="text-[13px] text-[rgba(24,24,27,0.55)]">
+                {findings.length} candidates flagged
+              </span>
             </div>
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
@@ -155,7 +198,9 @@ export function ResultsScreen({
                 </span>
                 <span className="text-sm">Checker</span>
               </div>
-              <span className="text-[13px] text-[rgba(24,24,27,0.55)]">{dismissed.length} false alarms filtered</span>
+              <span className="text-[13px] text-[rgba(24,24,27,0.55)]">
+                {dismissed.length} false alarms filtered
+              </span>
             </div>
           </div>
         </div>
@@ -190,7 +235,11 @@ export function ResultsScreen({
       </div>
 
       <div className={`${card} flex flex-col p-2`}>
-        {rows.length === 0 && <p className="px-4 py-8 text-sm text-[rgba(24,24,27,0.55)]">No findings match that filter.</p>}
+        {rows.length === 0 && (
+          <p className="px-4 py-8 text-sm text-[rgba(24,24,27,0.55)]">
+            No findings match that filter.
+          </p>
+        )}
         {rows.map((finding) => (
           <button
             key={finding.id}
@@ -199,22 +248,27 @@ export function ResultsScreen({
             className="flex w-full flex-col gap-2 rounded-2xl px-4 py-4 text-left transition hover:bg-[rgba(24,24,27,0.03)]"
           >
             <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex min-w-0 flex-1 items-center gap-3">
-              <SeverityChip severity={finding.severity} />
-              <span className="truncate text-base font-semibold text-[#18181B]">{finding.title}</span>
-              <span className="hidden truncate text-[13px] text-[rgba(24,24,27,0.55)] md:inline">
-                {finding.file}:{finding.line}
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              <VerdictChip verdict={finding.verdict} long={finding.verdict === "dismissed"} />
-              {finding.verdict === "confirmed" && (
-                <span className="rounded-full bg-[rgba(24,24,27,0.06)] px-2.5 py-1 text-[11px] font-medium text-[rgba(24,24,27,0.62)]">
-                  {finding.applied ? "Applied" : "Fix ready"}
+              <div className="flex min-w-0 flex-1 items-center gap-3">
+                <SeverityChip severity={finding.severity} />
+                <span className="truncate text-base font-semibold text-[#18181B]">
+                  {finding.title}
                 </span>
-              )}
-              <ChevronRight className="h-5 w-5 text-[rgba(24,24,27,0.55)]" />
-            </div>
+                <span className="hidden truncate text-[13px] text-[rgba(24,24,27,0.55)] md:inline">
+                  {finding.file}:{finding.line}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <VerdictChip
+                  verdict={finding.verdict}
+                  long={finding.verdict === "dismissed"}
+                />
+                {finding.verdict === "confirmed" && (
+                  <span className="rounded-full bg-[rgba(24,24,27,0.06)] px-2.5 py-1 text-[11px] font-medium text-[rgba(24,24,27,0.62)]">
+                    {finding.applied ? "Applied" : "Fix ready"}
+                  </span>
+                )}
+                <ChevronRight className="h-5 w-5 text-[rgba(24,24,27,0.55)]" />
+              </div>
             </div>
             {finding.spotlight && (
               <p className="text-[13px] text-[rgba(24,24,27,0.55)] sm:pl-[4.5rem]">
