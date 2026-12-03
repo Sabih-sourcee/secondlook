@@ -196,8 +196,9 @@ export function ResultsScreen({
             key={finding.id}
             type="button"
             onClick={() => onOpen(finding.id)}
-            className="flex flex-col gap-2 rounded-2xl px-4 py-4 text-left transition hover:bg-[rgba(24,24,27,0.03)] sm:flex-row sm:items-center sm:justify-between"
+            className="flex w-full flex-col gap-2 rounded-2xl px-4 py-4 text-left transition hover:bg-[rgba(24,24,27,0.03)]"
           >
+            <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex min-w-0 flex-1 items-center gap-3">
               <SeverityChip severity={finding.severity} />
               <span className="truncate text-base font-semibold">{finding.title}</span>
@@ -214,8 +215,9 @@ export function ResultsScreen({
               )}
               <ChevronRight className="h-5 w-5 text-[rgba(24,24,27,0.35)]" />
             </div>
+            </div>
             {finding.spotlight && (
-              <p className="w-full text-[13px] text-[rgba(24,24,27,0.55)] sm:pl-[4.5rem]">
+              <p className="text-[13px] text-[rgba(24,24,27,0.55)] sm:pl-[4.5rem]">
                 False alarm. {finding.checkerNote}
               </p>
             )}
