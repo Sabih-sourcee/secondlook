@@ -2,7 +2,12 @@
 
 import { useCallback, useRef, useState } from "react";
 import { cloneFindings, demoProject, reportMarkdown } from "@/lib/data";
-import { pickDirectory, projectFromDrop, projectFromFileList } from "@/lib/files";
+import {
+  pickDirectory,
+  projectFromDrop,
+  projectFromFileList,
+} from "@/lib/files";
+import { buildPatchedZip } from "@/lib/patcher";
 import type { Finding, Project, Screen } from "@/lib/types";
 import { DetailScreen } from "./detail-screen";
 import { HomeScreen } from "./home-screen";
@@ -20,6 +25,9 @@ export function SecondLook() {
   const [selectedId, setSelectedId] = useState<string>("sql");
   const [hint, setHint] = useState<string | null>(null);
   const [scannedAt, setScannedAt] = useState("1:42 PM");
+  const [durationLabel, setDurationLabel] = useState<string | undefined>(
+    undefined,
+  );
   const [toast, setToast] = useState<string | null>(null);
 
   const flash = (message: string) => {
@@ -30,17 +38,38 @@ export function SecondLook() {
   const begin = (next: Project) => {
     const files = next.files.length ? next.files : ["(no source files)"];
     setProject({ ...next, files });
-    setFindings(cloneFindings());
-    setSelectedId("sql");
+    if (next.source === "demo") {
+      setFindings(cloneFindings());
+      setSelectedId("sql");
+      setDurationLabel("2m 14s");
+    } else {
+      setFindings([]);
+      setSelectedId("");
+      setDurationLabel(undefined);
+    }
     setHint(null);
     setScreen("scanning");
   };
 
-  const finishScan = useCallback(() => {
-    const time = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-    setScannedAt(time);
-    setScreen("results");
-  }, []);
+  const finishScan = useCallback(
+    (liveFindings?: Finding[], durationMs?: number) => {
+      const time = new Date().toLocaleTimeString([], {
+        hour: "numeric",
+        minute: "2-digit",
+      });
+      setScannedAt(time);
+      if (liveFindings) {
+        setFindings(liveFindings);
+        setSelectedId(liveFindings[0]?.id ?? "");
+      }
+      if (typeof durationMs === "number" && durationMs > 0) {
+        const secs = Math.max(1, Math.round(durationMs / 1000));
+        setDurationLabel(`${secs}s`);
+      }
+      setScreen("results");
+    },
+    [],
+  );
 
   async function chooseFolder() {
     const picked = await pickDirectory();
@@ -49,7 +78,9 @@ export function SecondLook() {
       return;
     }
     if (picked === null) return;
-    setHint("This browser opened the file dialog instead. You can also try the demo project.");
+    setHint(
+      "This browser opened the file dialog instead. You can also try the demo project.",
+    );
     inputRef.current?.click();
   }
 
@@ -82,13 +113,51 @@ export function SecondLook() {
     flash("Report downloaded");
   }
 
-  const selected = findings.find((finding) => finding.id === selectedId) ?? findings[0];
+  async function applyAndDownloadZip(goToSummary = false) {
+    if (!project) return;
+    const updated = findings.map((f) =>
+      f.verdict === "confirmed" ? { ...f, applied: true } : f,
+    );
+    setFindings(updated);
+    if (goToSummary) setScreen("summary");
+
+    const confirmedCount = updated.filter(
+      (f) => f.verdict === "confirmed",
+    ).length;
+    if (!confirmedCount) {
+      flash("No confirmed issues to patch");
+      return;
+    }
+
+    try {
+      const { blob, patchedCount } = await buildPatchedZip(project, updated);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${project.name}-patched.zip`;
+      link.click();
+      URL.revokeObjectURL(url);
+      flash(
+        patchedCount > 0
+          ? `Downloaded ${project.name}-patched.zip (${patchedCount} patched)`
+          : `Downloaded ${project.name}-patched.zip`,
+      );
+    } catch {
+      flash("Patches marked applied, but zip export failed.");
+    }
+  }
+
+  const selected =
+    findings.find((finding) => finding.id === selectedId) ?? findings[0];
 
   return (
     <Shell
       screen={screen}
       onNavigate={(next) => {
-        if ((next === "results" || next === "summary" || next === "detail") && !project) {
+        if (
+          (next === "results" || next === "summary" || next === "detail") &&
+          !project
+        ) {
           setScreen("home");
           return;
         }
@@ -105,28 +174,42 @@ export function SecondLook() {
         type="file"
         className="hidden"
         multiple
-        onChange={(event) => {
+        onChange={async (event) => {
           const list = event.target.files;
-          if (list && list.length) begin(projectFromFileList(list));
+          if (list && list.length) begin(await projectFromFileList(list));
           event.target.value = "";
         }}
-        {...({ webkitdirectory: "", directory: "" } as React.InputHTMLAttributes<HTMLInputElement>)}
+        {...({
+          webkitdirectory: "",
+          directory: "",
+        } as React.InputHTMLAttributes<HTMLInputElement>)}
       />
 
-      {screen === "home" && <HomeScreen onChoose={chooseFolder} onDemo={(name, path) => begin(demoProject(name, path))} onDrop={onDrop} hint={hint} />}
-      {screen === "scanning" && project && <ScanningScreen project={project} onStop={() => setScreen("home")} onDone={finishScan} />}
+      {screen === "home" && (
+        <HomeScreen
+          onChoose={chooseFolder}
+          onDemo={(name, path) => begin(demoProject(name, path))}
+          onDrop={onDrop}
+          hint={hint}
+        />
+      )}
+      {screen === "scanning" && project && (
+        <ScanningScreen
+          project={project}
+          onStop={() => setScreen("home")}
+          onDone={finishScan}
+        />
+      )}
       {screen === "results" && project && (
         <ResultsScreen
           project={project}
           findings={findings}
+          durationLabel={durationLabel}
           onOpen={(id) => {
             setSelectedId(id);
             setScreen("detail");
           }}
-          onApplyAll={() => {
-            setFindings((current) => current.map((finding) => (finding.verdict === "confirmed" ? { ...finding, applied: true } : finding)));
-            setScreen("summary");
-          }}
+          onApplyAll={() => void applyAndDownloadZip(true)}
           onExport={download}
           onSummary={() => setScreen("summary")}
         />
@@ -136,7 +219,13 @@ export function SecondLook() {
           finding={selected}
           onBack={() => setScreen("results")}
           onApply={() => {
-            setFindings((current) => current.map((finding) => (finding.id === selected.id ? { ...finding, applied: true } : finding)));
+            setFindings((current) =>
+              current.map((finding) =>
+                finding.id === selected.id
+                  ? { ...finding, applied: true }
+                  : finding,
+              ),
+            );
             flash("Patch marked as applied");
           }}
           onCopy={async () => {
@@ -150,7 +239,9 @@ export function SecondLook() {
           onDismiss={() => {
             setFindings((current) =>
               current.map((finding) =>
-                finding.id === selected.id ? { ...finding, verdict: "dismissed", applied: false } : finding,
+                finding.id === selected.id
+                  ? { ...finding, verdict: "dismissed", applied: false }
+                  : finding,
               ),
             );
             flash("Marked as a false alarm");
@@ -164,9 +255,7 @@ export function SecondLook() {
           scannedAt={scannedAt}
           onScanAgain={() => setScreen("home")}
           onDownload={download}
-          onApplyAll={() =>
-            setFindings((current) => current.map((finding) => (finding.verdict === "confirmed" ? { ...finding, applied: true } : finding)))
-          }
+          onApplyAll={() => void applyAndDownloadZip(false)}
         />
       )}
       {screen === "history" && (

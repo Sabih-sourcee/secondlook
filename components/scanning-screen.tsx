@@ -1,9 +1,28 @@
 "use client";
 
-import { CheckCircle2, CircleStop, Clock, FileCode, FileText, Flag, Folder, FolderOpen, Loader2, ShieldAlert } from "lucide-react";
-import { useEffect, useState } from "react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  CircleStop,
+  Clock,
+  FileCode,
+  FileText,
+  Flag,
+  Folder,
+  FolderOpen,
+  Loader2,
+  ShieldAlert,
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { DEBATE, DEMO_TREE } from "@/lib/data";
-import type { Project, TreeNode } from "@/lib/types";
+import { selectFilesForScan } from "@/lib/files";
+import type {
+  DebateMessage,
+  Finding,
+  Project,
+  ScanEvent,
+  TreeNode,
+} from "@/lib/types";
 import { CheckerAvatar, CheckingChip, FinderAvatar, card } from "./ui";
 
 const DURATION = 13000;
@@ -15,43 +34,197 @@ export function ScanningScreen({
 }: {
   project: Project;
   onStop: () => void;
-  onDone: () => void;
+  onDone: (findings?: Finding[], durationMs?: number) => void;
 }) {
-  const [progress, setProgress] = useState(0);
-  const [shown, setShown] = useState(0);
+  const onDoneRef = useRef(onDone);
+  onDoneRef.current = onDone;
 
+  // Demo simulation state
+  const [demoProgress, setDemoProgress] = useState(0);
+  const [demoShown, setDemoShown] = useState(0);
+
+  // Live AI scan state
+  const [scannedCount, setScannedCount] = useState(0);
+  const [totalToScan, setTotalToScan] = useState(() =>
+    project.source === "local"
+      ? Math.max(1, selectFilesForScan(project).length)
+      : project.files.length,
+  );
+  const [currentFile, setCurrentFile] = useState<string>(
+    project.files[0] ?? "",
+  );
+  const [liveDebate, setLiveDebate] = useState<DebateMessage[]>([]);
+  const [liveFindings, setLiveFindings] = useState<Finding[]>([]);
+  const [scanDone, setScanDone] = useState(false);
+  const [scanError, setScanError] = useState<string | null>(null);
+
+  // Demo mode timer (preserves offline fallback)
   useEffect(() => {
+    if (project.source !== "demo") return;
     const started = performance.now();
     let frame = 0;
     let timer = 0;
     let stopped = false;
+
     const tick = (now: number) => {
       const p = Math.min(1, (now - started) / DURATION);
-      setProgress(p);
-      setShown(Math.min(DEBATE.length, Math.ceil(p * DEBATE.length)));
-      if (p < 1) frame = requestAnimationFrame(tick);
-      else timer = window.setTimeout(() => {
-        if (!stopped) onDone();
-      }, 700);
+      setDemoProgress(p);
+      setDemoShown(Math.min(DEBATE.length, Math.ceil(p * DEBATE.length)));
+      if (p < 1) {
+        frame = requestAnimationFrame(tick);
+      } else {
+        timer = window.setTimeout(() => {
+          if (!stopped) onDoneRef.current();
+        }, 700);
+      }
     };
+
     frame = requestAnimationFrame(tick);
     return () => {
       stopped = true;
       cancelAnimationFrame(frame);
       window.clearTimeout(timer);
     };
-  }, [onDone, project.name]);
+  }, [project]);
 
-  const visible = DEBATE.slice(0, shown);
+  // Live SSE scan stream for uploaded local folders
+  useEffect(() => {
+    if (project.source !== "local") return;
+
+    const controller = new AbortController();
+    let finishTimer = 0;
+    const collectedFindings: Finding[] = [];
+
+    const runLiveScan = async () => {
+      const scanFiles = selectFilesForScan(project);
+      if (!scanFiles.length) {
+        setScanDone(true);
+        finishTimer = window.setTimeout(() => onDoneRef.current([], 0), 500);
+        return;
+      }
+
+      setTotalToScan(scanFiles.length);
+      setCurrentFile(scanFiles[0].path);
+
+      try {
+        const response = await fetch("/api/scan", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ files: scanFiles }),
+          signal: controller.signal,
+        });
+
+        if (!response.ok || !response.body) {
+          const errJson = await response.json().catch(() => ({}));
+          throw new Error(
+            errJson.error || `Scan request failed (${response.status})`,
+          );
+        }
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const frames = buffer.split("\n\n");
+          buffer = frames.pop() ?? "";
+
+          for (const frame of frames) {
+            const line = frame
+              .split("\n")
+              .find((entry) => entry.startsWith("data: "));
+            if (!line) continue;
+
+            const event = JSON.parse(line.slice(6)) as ScanEvent;
+
+            if (event.type === "progress") {
+              setScannedCount(event.scanned);
+              setTotalToScan(event.total);
+              setCurrentFile(event.currentFile);
+            } else if (event.type === "finder_flag") {
+              setLiveDebate((prev) => [...prev, event.message]);
+            } else if (event.type === "checker_verdict") {
+              collectedFindings.push(event.finding);
+              setLiveFindings([...collectedFindings]);
+              setLiveDebate((prev) =>
+                prev
+                  .map((m) =>
+                    m.agent === "finder" && m.findingId === event.finding.id
+                      ? { ...m, chip: undefined }
+                      : m,
+                  )
+                  .concat(event.message),
+              );
+            } else if (event.type === "error") {
+              setScanError(event.message);
+            } else if (event.type === "complete") {
+              setScannedCount(scanFiles.length);
+              setScanDone(true);
+              finishTimer = window.setTimeout(() => {
+                if (!controller.signal.aborted) {
+                  onDoneRef.current(collectedFindings, event.durationMs);
+                }
+              }, 750);
+            }
+          }
+        }
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        setScanError(
+          err instanceof Error
+            ? err.message
+            : "Failed to connect to AI scan service.",
+        );
+      }
+    };
+
+    runLiveScan();
+
+    return () => {
+      controller.abort();
+      window.clearTimeout(finishTimer);
+    };
+  }, [project]);
+
+  const isDemo = project.source === "demo";
+  const progress = isDemo
+    ? demoProgress
+    : scanDone
+      ? 1
+      : Math.min(0.96, scannedCount / Math.max(1, totalToScan));
+
+  const visible = isDemo ? DEBATE.slice(0, demoShown) : liveDebate;
   const flagged = visible.filter((m) => m.agent === "finder").length;
   const confirmed = visible.filter((m) => m.chip === "real").length;
   const dismissed = visible.filter((m) => m.chip === "false").length;
-  const scanned = Math.min(project.files.length, Math.round(progress * project.files.length));
-  const cursor =
-    project.files[Math.min(project.files.length - 1, Math.floor(progress * Math.max(project.files.length - 1, 0)))] ??
-    project.files[0];
+
+  const displayedScanned = isDemo
+    ? Math.min(
+        project.files.length,
+        Math.round(progress * project.files.length),
+      )
+    : scannedCount;
+  const displayedTotal = isDemo ? project.files.length : totalToScan;
+
+  const cursor = isDemo
+    ? (project.files[
+        Math.min(
+          project.files.length - 1,
+          Math.floor(progress * Math.max(project.files.length - 1, 0)),
+        )
+      ] ?? project.files[0])
+    : currentFile;
+
   const percent = Math.round(progress * 100);
-  const latest = visible.filter((m) => m.chip === "real" || m.chip === "false").slice(-4).reverse();
+  const demoLatest = visible
+    .filter((m) => m.chip === "real" || m.chip === "false")
+    .slice(-4)
+    .reverse();
+  const liveLatest = liveFindings.slice(-4).reverse();
 
   return (
     <div className="flex flex-col gap-6 py-6">
@@ -62,21 +235,30 @@ export function ScanningScreen({
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <span className="truncate text-lg font-semibold">{project.name}</span>
+              <span className="truncate text-lg font-semibold">
+                {project.name}
+              </span>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[rgba(24,24,27,0.06)] px-2.5 py-0.5 text-[11px] font-medium text-[rgba(24,24,27,0.7)]">
                 <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#18181B]" />
                 {percent >= 100 ? "Finishing" : "Scanning"}
               </span>
             </div>
-            <p className="truncate text-[13px] text-[rgba(24,24,27,0.55)]">{project.path}</p>
+            <p className="truncate text-[13px] text-[rgba(24,24,27,0.55)]">
+              {project.path}
+            </p>
           </div>
         </div>
         <div className="flex items-center gap-4">
           <div className="flex w-48 items-center gap-3 sm:w-64">
             <div className="h-2 flex-1 overflow-hidden rounded-full bg-[rgba(24,24,27,0.08)]">
-              <div className="h-full rounded-full bg-[#F2836B] transition-all" style={{ width: `${percent}%` }} />
+              <div
+                className="h-full rounded-full bg-[#F2836B] transition-all duration-300"
+                style={{ width: `${percent}%` }}
+              />
             </div>
-            <span className="w-10 text-sm font-medium tabular-nums">{percent}%</span>
+            <span className="w-10 text-sm font-medium tabular-nums">
+              {percent}%
+            </span>
           </div>
           <button
             type="button"
@@ -89,29 +271,66 @@ export function ScanningScreen({
         </div>
       </div>
 
+      {scanError && (
+        <div className="flex items-center gap-3 rounded-2xl border border-[#F2836B]/40 bg-[#F2836B]/[0.1] px-4 py-3 text-sm text-[#18181B]">
+          <AlertCircle className="h-4 w-4 shrink-0 text-[#F2836B]" />
+          <span>{scanError}</span>
+        </div>
+      )}
+
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Counter label="Files scanned" icon={<FileText className="h-5 w-5" />} value={String(scanned)} suffix={`/${project.files.length}`} />
-        <Counter label="Flagged" icon={<Flag className="h-5 w-5" />} value={String(flagged)} />
-        <Counter label="Confirmed" icon={<ShieldAlert className="h-5 w-5" />} value={String(confirmed)} accent />
-        <Counter label="Dismissed" icon={<CheckCircle2 className="h-5 w-5" />} value={String(dismissed)} />
+        <Counter
+          label="Files scanned"
+          icon={<FileText className="h-5 w-5" />}
+          value={String(displayedScanned)}
+          suffix={`/${displayedTotal}`}
+        />
+        <Counter
+          label="Flagged"
+          icon={<Flag className="h-5 w-5" />}
+          value={String(flagged)}
+        />
+        <Counter
+          label="Confirmed"
+          icon={<ShieldAlert className="h-5 w-5" />}
+          value={String(confirmed)}
+          accent
+        />
+        <Counter
+          label="Dismissed"
+          icon={<CheckCircle2 className="h-5 w-5" />}
+          value={String(dismissed)}
+        />
       </div>
 
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-12">
         <div className={`${card} p-5 xl:col-span-3`}>
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-base font-semibold text-[#18181B]">Project files</h2>
-            <span className="text-[11px] font-medium text-[rgba(24,24,27,0.55)]">{project.files.length} total</span>
+            <h2 className="text-base font-semibold text-[#18181B]">
+              Project files
+            </h2>
+            <span className="text-[11px] font-medium text-[rgba(24,24,27,0.55)]">
+              {project.files.length} total
+            </span>
           </div>
-          {project.source === "demo" ? <DemoTree progress={progress} /> : <LocalList files={project.files} progress={progress} />}
+          {isDemo ? (
+            <DemoTree progress={progress} />
+          ) : (
+            <LocalList files={project.files} progress={progress} />
+          )}
           {project.capped && (
-            <p className="mt-3 text-[11px] text-[rgba(24,24,27,0.55)]">Stopped at 500 files. node_modules and .git are skipped.</p>
+            <p className="mt-3 text-[11px] text-[rgba(24,24,27,0.55)]">
+              Stopped at 500 files. node_modules and .git are skipped.
+            </p>
           )}
         </div>
 
         <div className={`${card} flex flex-col gap-4 p-5 xl:col-span-6`}>
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <h2 className="text-base font-semibold text-[#18181B]">Agent debate</h2>
+              <h2 className="text-base font-semibold text-[#18181B]">
+                Agent debate
+              </h2>
               <span className="rounded-full bg-[rgba(24,24,27,0.05)] px-2.5 py-0.5 text-[11px] font-medium text-[rgba(24,24,27,0.55)]">
                 Live
               </span>
@@ -129,21 +348,35 @@ export function ScanningScreen({
           </div>
 
           <div className="flex max-h-[560px] flex-col gap-4 overflow-y-auto pr-1">
+            {visible.length === 0 && !isDemo && (
+              <p className="py-6 text-center text-[13px] text-[rgba(24,24,27,0.55)]">
+                Finder is scanning your source files for security weaknesses...
+              </p>
+            )}
             {visible.map((message) => {
               const finder = message.agent === "finder";
               return (
-                <div key={message.id} className={`rise flex max-w-[92%] items-start gap-3 ${finder ? "" : "flex-row-reverse self-end"}`}>
+                <div
+                  key={message.id}
+                  className={`rise flex max-w-[92%] items-start gap-3 ${finder ? "" : "flex-row-reverse self-end"}`}
+                >
                   {finder ? <FinderAvatar /> : <CheckerAvatar />}
-                  <div className={`flex flex-col gap-1.5 ${finder ? "" : "items-end"}`}>
+                  <div
+                    className={`flex flex-col gap-1.5 ${finder ? "" : "items-end"}`}
+                  >
                     <div className="flex items-center gap-2 text-xs">
                       {finder ? (
                         <>
                           <span className="font-medium">Finder</span>
-                          <span className="text-[rgba(24,24,27,0.55)]">{message.time}</span>
+                          <span className="text-[rgba(24,24,27,0.55)]">
+                            {message.time}
+                          </span>
                         </>
                       ) : (
                         <>
-                          <span className="text-[rgba(24,24,27,0.55)]">{message.time}</span>
+                          <span className="text-[rgba(24,24,27,0.55)]">
+                            {message.time}
+                          </span>
                           <span className="font-medium">Checker</span>
                         </>
                       )}
@@ -156,7 +389,9 @@ export function ScanningScreen({
                       } ${finder ? "rounded-tl-sm" : "rounded-tr-sm"} ${message.spotlight ? "outline outline-1 outline-[rgba(24,24,27,0.18)]" : ""}`}
                     >
                       <p className="text-sm leading-[22px]">
-                        {message.file && <span className="font-medium">{message.file} </span>}
+                        {message.file && isDemo && (
+                          <span className="font-medium">{message.file} </span>
+                        )}
                         {message.text}
                       </p>
                       {message.chip === "checking" && <CheckingChip />}
@@ -175,7 +410,9 @@ export function ScanningScreen({
                         </div>
                       )}
                       {message.spotlight && (
-                        <p className="text-xs font-medium text-[rgba(24,24,27,0.62)]">Checker rejected this flag. Nothing to patch.</p>
+                        <p className="text-xs font-medium text-[rgba(24,24,27,0.62)]">
+                          Checker rejected this flag. Nothing to patch.
+                        </p>
                       )}
                     </div>
                   </div>
@@ -191,43 +428,98 @@ export function ScanningScreen({
               <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#18181B] [animation-delay:300ms]" />
             </div>
             <span className="truncate text-[13px]">
-              {percent >= 100 ? "Checker is closing the report..." : `Finder is inspecting ${cursor ?? "files"}...`}
+              {percent >= 100
+                ? "Checker is closing the report..."
+                : flagged > confirmed + dismissed
+                  ? "Checker is verifying Finder's flagged code..."
+                  : `Finder is inspecting ${cursor ?? "files"}...`}
             </span>
           </div>
         </div>
 
         <div className={`${card} p-5 xl:col-span-3`}>
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-base font-semibold text-[#18181B]">Live findings</h2>
+            <h2 className="text-base font-semibold text-[#18181B]">
+              Live findings
+            </h2>
             <span className="rounded-full bg-[#F2836B]/[0.16] px-2 py-0.5 text-[11px] font-medium text-[#F2836B]">
               {confirmed} real
             </span>
           </div>
           <div className="flex flex-col gap-2">
-            {latest.length === 0 && <p className="text-[13px] text-[rgba(24,24,27,0.55)]">Confirmed issues will land here.</p>}
-            {latest.map((message) => {
-              const file = DEBATE.find((d) => d.findingId === message.findingId && d.file)?.file ?? "";
-              const high = message.findingId === "sql" || message.findingId === "key" || message.findingId === "auth";
-              return (
-                <div key={message.id} className="rise flex flex-col gap-1.5 rounded-xl bg-[rgba(24,24,27,0.03)] p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-[11px] font-medium text-[rgba(24,24,27,0.55)]">{file}</span>
-                    <span
-                      className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                        message.chip === "false"
-                          ? "bg-[rgba(24,24,27,0.06)] text-[rgba(24,24,27,0.55)]"
-                          : high
-                            ? "bg-[#F2836B]/[0.16] text-[#F2836B]"
-                            : "bg-[rgba(24,24,27,0.06)] text-[rgba(24,24,27,0.62)]"
-                      }`}
+            {(isDemo ? demoLatest.length === 0 : liveLatest.length === 0) && (
+              <p className="text-[13px] text-[rgba(24,24,27,0.55)]">
+                Confirmed issues will land here.
+              </p>
+            )}
+            {isDemo
+              ? demoLatest.map((message) => {
+                  const file =
+                    DEBATE.find(
+                      (d) => d.findingId === message.findingId && d.file,
+                    )?.file ?? "";
+                  const high =
+                    message.findingId === "sql" ||
+                    message.findingId === "key" ||
+                    message.findingId === "auth";
+                  return (
+                    <div
+                      key={message.id}
+                      className="rise flex flex-col gap-1.5 rounded-xl bg-[rgba(24,24,27,0.03)] p-3"
                     >
-                      {message.chip === "false" ? "False alarm" : high ? "High" : "Medium"}
-                    </span>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate text-[11px] font-medium text-[rgba(24,24,27,0.55)]">
+                          {file}
+                        </span>
+                        <span
+                          className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                            message.chip === "false"
+                              ? "bg-[rgba(24,24,27,0.06)] text-[rgba(24,24,27,0.55)]"
+                              : high
+                                ? "bg-[#F2836B]/[0.16] text-[#F2836B]"
+                                : "bg-[rgba(24,24,27,0.06)] text-[rgba(24,24,27,0.62)]"
+                          }`}
+                        >
+                          {message.chip === "false"
+                            ? "False alarm"
+                            : high
+                              ? "High"
+                              : "Medium"}
+                        </span>
+                      </div>
+                      <span className="text-sm font-medium">
+                        {titleFor(message.findingId)}
+                      </span>
+                    </div>
+                  );
+                })
+              : liveLatest.map((finding) => (
+                  <div
+                    key={finding.id}
+                    className="rise flex flex-col gap-1.5 rounded-xl bg-[rgba(24,24,27,0.03)] p-3"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-[11px] font-medium text-[rgba(24,24,27,0.55)]">
+                        {finding.file}
+                      </span>
+                      <span
+                        className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                          finding.verdict === "dismissed"
+                            ? "bg-[rgba(24,24,27,0.06)] text-[rgba(24,24,27,0.55)]"
+                            : finding.severity === "high"
+                              ? "bg-[#F2836B]/[0.16] text-[#F2836B]"
+                              : "bg-[rgba(24,24,27,0.06)] text-[rgba(24,24,27,0.62)]"
+                        }`}
+                      >
+                        {finding.verdict === "dismissed"
+                          ? "False alarm"
+                          : finding.severity[0].toUpperCase() +
+                            finding.severity.slice(1)}
+                      </span>
+                    </div>
+                    <span className="text-sm font-medium">{finding.title}</span>
                   </div>
-                  <span className="text-sm font-medium">{titleFor(message.findingId)}</span>
-                </div>
-              );
-            })}
+                ))}
           </div>
         </div>
       </div>
@@ -263,16 +555,32 @@ function Counter({
 }) {
   return (
     <div className={`${card} relative overflow-hidden p-5`}>
-      {accent && <div className="absolute -right-6 -top-6 h-20 w-20 rounded-full bg-[#F2836B]/[0.18]" />}
+      {accent && (
+        <div className="absolute -right-6 -top-6 h-20 w-20 rounded-full bg-[#F2836B]/[0.18]" />
+      )}
       <div className="relative flex items-center justify-between">
-        <span className={`text-xs font-medium ${accent ? "text-[#F2836B]" : "text-[rgba(24,24,27,0.55)]"}`}>{label}</span>
-        <span className={accent ? "text-[#F2836B]" : "text-[rgba(24,24,27,0.55)]"}>{icon}</span>
+        <span
+          className={`text-xs font-medium ${accent ? "text-[#F2836B]" : "text-[rgba(24,24,27,0.55)]"}`}
+        >
+          {label}
+        </span>
+        <span
+          className={accent ? "text-[#F2836B]" : "text-[rgba(24,24,27,0.55)]"}
+        >
+          {icon}
+        </span>
       </div>
       <div className="relative mt-2 flex items-baseline gap-1">
-        <span className={`text-[32px] font-semibold leading-10 tabular-nums ${accent ? "text-[#F2836B]" : "text-[#18181B]"}`}>
+        <span
+          className={`text-[32px] font-semibold leading-10 tabular-nums ${accent ? "text-[#F2836B]" : "text-[#18181B]"}`}
+        >
           {value}
         </span>
-        {suffix && <span className="text-base text-[rgba(24,24,27,0.55)] tabular-nums">{suffix}</span>}
+        {suffix && (
+          <span className="text-base text-[rgba(24,24,27,0.55)] tabular-nums">
+            {suffix}
+          </span>
+        )}
       </div>
     </div>
   );
@@ -307,7 +615,15 @@ function DemoTree({ progress }: { progress: number }) {
   );
 }
 
-function TreeBranch({ node, progress, depth }: { node: TreeNode; progress: number; depth: number }) {
+function TreeBranch({
+  node,
+  progress,
+  depth,
+}: {
+  node: TreeNode;
+  progress: number;
+  depth: number;
+}) {
   if (node.kind === "dir") {
     return (
       <div className={depth ? "pl-4" : ""}>
@@ -317,7 +633,12 @@ function TreeBranch({ node, progress, depth }: { node: TreeNode; progress: numbe
         </div>
         <div className="flex flex-col gap-1">
           {node.children?.map((child) => (
-            <TreeBranch key={child.path} node={child} progress={progress} depth={depth + 1} />
+            <TreeBranch
+              key={child.path}
+              node={child}
+              progress={progress}
+              depth={depth + 1}
+            />
           ))}
         </div>
       </div>
@@ -339,8 +660,12 @@ function TreeBranch({ node, progress, depth }: { node: TreeNode; progress: numbe
           <FileCode className="h-4 w-4 shrink-0" />
           <span className="truncate">{node.name}</span>
         </div>
-        {state === "current" && <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#18181B]" />}
-        {state === "done" && <CheckCircle2 className="h-4 w-4 shrink-0 text-[#18181B]" />}
+        {state === "current" && (
+          <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#18181B]" />
+        )}
+        {state === "done" && (
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-[#18181B]" />
+        )}
         {state === "pending" && <Clock className="h-3.5 w-3.5 shrink-0" />}
       </div>
     </div>
@@ -349,25 +674,43 @@ function TreeBranch({ node, progress, depth }: { node: TreeNode; progress: numbe
 
 function LocalList({ files, progress }: { files: string[]; progress: number }) {
   if (!files.length) {
-    return <p className="text-[13px] text-[rgba(24,24,27,0.55)]">No source files in this folder. The demo findings still run.</p>;
+    return (
+      <p className="text-[13px] text-[rgba(24,24,27,0.55)]">
+        No source files in this folder.
+      </p>
+    );
   }
-  const cursor = Math.min(files.length - 1, Math.floor(progress * files.length));
+  const cursor = Math.min(
+    files.length - 1,
+    Math.floor(progress * files.length),
+  );
   const start = Math.max(0, cursor - 6);
   const slice = files.slice(start, start + 14);
   return (
     <div className="flex flex-col gap-1 text-[13px]">
       {slice.map((file, index) => {
         const absolute = start + index;
-        const state = absolute < cursor ? "done" : absolute === cursor ? "current" : "pending";
+        const state =
+          absolute < cursor
+            ? "done"
+            : absolute === cursor
+              ? "current"
+              : "pending";
         return (
           <div
             key={file}
             className={`flex items-center justify-between rounded-xl px-2.5 py-1.5 ${
-              state === "current" ? "bg-[rgba(24,24,27,0.06)]" : state === "pending" ? "text-[rgba(24,24,27,0.55)]" : ""
+              state === "current"
+                ? "bg-[rgba(24,24,27,0.06)]"
+                : state === "pending"
+                  ? "text-[rgba(24,24,27,0.55)]"
+                  : ""
             }`}
           >
             <span className="truncate">{file}</span>
-            {state === "current" && <Loader2 className="h-4 w-4 animate-spin text-[#18181B]" />}
+            {state === "current" && (
+              <Loader2 className="h-4 w-4 animate-spin text-[#18181B]" />
+            )}
             {state === "done" && <CheckCircle2 className="h-4 w-4" />}
             {state === "pending" && <Clock className="h-3.5 w-3.5" />}
           </div>
