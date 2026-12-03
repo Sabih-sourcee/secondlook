@@ -44,6 +44,20 @@ a {
   scrollbar-color: rgba(24, 24, 27, 0.35) #F7F5FB;
 }
 
+/* Tailwind's preflight ring and placeholder defaults. */
+*,
+::before,
+::after {
+  --tw-ring-color: rgba(24, 24, 27, 0.35);
+  --tw-ring-offset-color: #FFFFFF;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: rgba(24, 24, 27, 0.4);
+  opacity: 1;
+}
+
 @keyframes rise {
   from {
     opacity: 0;

@@ -10,6 +10,19 @@ const config: Config = {
       ink: "#18181B",
       base: "#F7F5FB",
       coral: "#F2836B",
+      // Preflight reads colors.gray.400 for input placeholders. The value is an ink tint.
+      gray: {
+        400: "rgba(24, 24, 27, 0.4)",
+      },
+    },
+    ringColor: {
+      DEFAULT: "#18181B",
+    },
+    ringOffsetColor: {
+      DEFAULT: "#FFFFFF",
+    },
+    ringOpacity: {
+      DEFAULT: "0.35",
     },
     extend: {
       fontFamily: {
