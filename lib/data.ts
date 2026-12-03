@@ -432,27 +432,6 @@ export const DEMO_TREE: TreeNode[] = [
   { name: "package.json", path: "package.json", kind: "file" },
 ];
 
-export const RECENT = [
-  {
-    name: "todo-app",
-    path: "~/code/todo-app",
-    when: "Last scan 2 days ago",
-    fixed: "3 fixed",
-  },
-  {
-    name: "billing-api",
-    path: "~/code/billing-api",
-    when: "Last scan 5 days ago",
-    fixed: "1 fixed",
-  },
-  {
-    name: "auth-portal",
-    path: "~/code/auth-portal",
-    when: "Last scan 1 week ago",
-    fixed: "2 fixed",
-  },
-];
-
 export function cloneFindings(): Finding[] {
   return INITIAL_FINDINGS.map((finding) => ({
     ...finding,

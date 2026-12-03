@@ -1,94 +1,112 @@
 "use client";
 
-import { Bot, History, Home, Settings, User } from "lucide-react";
+import { Bot, Home, Settings, X } from "lucide-react";
 import type { ReactNode } from "react";
+import type { ScanRecord } from "@/lib/prefs";
 import type { Screen } from "@/lib/types";
 import { LogoMark } from "./ui";
 
-const NAV: { id: Screen; label: string; icon: typeof Home }[] = [
+const NAV: { id: Extract<Screen, "home" | "agents" | "settings">; label: string; icon: typeof Home }[] = [
   { id: "home", label: "Home", icon: Home },
-  { id: "history", label: "Recent scans", icon: History },
   { id: "agents", label: "Agents", icon: Bot },
   { id: "settings", label: "Settings", icon: Settings },
 ];
 
 export function Shell({
   screen,
+  history,
+  activeId,
   onNavigate,
+  onOpenScan,
+  onDeleteScan,
+  onClearHistory,
   children,
   footer,
 }: {
   screen: Screen;
+  history: ScanRecord[];
+  activeId: string | null;
   onNavigate: (screen: Screen) => void;
+  onOpenScan: (id: string) => void;
+  onDeleteScan: (id: string) => void;
+  onClearHistory: () => void;
   children: ReactNode;
   footer?: ReactNode;
 }) {
   return (
-    <div className="min-h-screen text-[#18181B]">
-      <aside className="fixed bottom-0 left-0 top-0 z-40 hidden w-20 flex-col items-center border-r border-[rgba(24,24,27,0.06)] bg-[#F7F5FB]/80 py-6 backdrop-blur-xl md:flex">
-        <nav className="mt-16 flex flex-col items-center gap-4">
-          {NAV.map((item) => (
-            <NavButton key={item.id} item={item} active={screen === item.id} onNavigate={onNavigate} />
-          ))}
+    <div className="min-h-screen text-[rgb(var(--fg))] md:pl-72">
+      <aside className="flex w-full flex-col border-b border-[rgb(var(--fg)/0.08)] bg-[var(--bg)] md:fixed md:inset-y-0 md:left-0 md:w-72 md:overflow-y-auto md:border-b-0 md:border-r">
+        <div className="flex items-center gap-2 px-4 py-4">
+          <LogoMark />
+          <span className="text-base font-semibold tracking-tight text-[rgb(var(--fg))]">SecondLook</span>
+        </div>
+        <nav className="flex flex-col gap-1 px-3">
+          {NAV.map((item) => {
+            const Icon = item.icon;
+            const active = screen === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onNavigate(item.id)}
+                aria-current={active ? "page" : undefined}
+                className={`flex h-10 w-full items-center gap-3 rounded-xl px-3 text-sm font-medium ${
+                  active ? "bg-[var(--fill)] text-[var(--on-fill)]" : "text-[rgb(var(--fg))] hover:bg-[rgb(var(--fg)/0.06)]"
+                }`}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
         </nav>
-      </aside>
-
-      <div className="md:pl-20">
-        <header className="fixed left-0 right-0 top-0 z-30 h-16 border-b border-[rgba(24,24,27,0.06)] bg-[#F7F5FB]/80 backdrop-blur-xl md:left-20">
-          <div className="mx-auto flex h-full max-w-7xl items-center justify-between px-4 md:px-8 lg:px-12">
-            <button type="button" onClick={() => onNavigate("home")} className="flex items-center gap-2">
-              <LogoMark />
-              <span className="text-base font-semibold tracking-tight text-[#18181B]">SecondLook</span>
+        <div className="mt-6 flex items-center justify-between px-4">
+          <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[rgb(var(--fg)/0.55)]">Scans</p>
+          {history.length > 0 && (
+            <button type="button" onClick={onClearHistory} className="text-xs font-medium text-[rgb(var(--fg)/0.55)] hover:text-[rgb(var(--fg))]">
+              Clear all
             </button>
-            <div
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-[#18181B] text-[#F7F5FB]"
-              title="Local session. Nothing is uploaded."
-            >
-              <User className="h-4 w-4" />
-            </div>
-          </div>
-        </header>
-
-        <main className="mx-auto min-h-[calc(100vh-4rem)] max-w-7xl px-4 pb-24 pt-16 md:px-8 md:pb-10 lg:px-12">
-          {children}
-        </main>
-        <footer className="px-4 py-6 text-center text-[13px] text-[rgba(24,24,27,0.55)]">
+          )}
+        </div>
+        <div className="flex flex-col gap-1 px-3 py-2">
+          {history.length === 0 && (
+            <p className="rounded-xl px-3 py-4 text-[13px] leading-5 text-[rgb(var(--fg)/0.55)]">
+              No scans yet. Choose a folder or try the demo project. Finished scans show up here.
+            </p>
+          )}
+          {history.map((item) => {
+            const open = item.id === activeId && (screen === "results" || screen === "detail" || screen === "summary");
+            return (
+              <div key={item.id} className={`flex items-center gap-1 rounded-xl pr-1 ${open ? "bg-[rgb(var(--fg)/0.06)]" : ""}`}>
+                <button type="button" onClick={() => onOpenScan(item.id)} className="min-w-0 flex-1 px-3 py-2 text-left">
+                  <span className="block truncate text-sm font-medium text-[rgb(var(--fg))]">{item.name}</span>
+                  <span className="block truncate text-[12px] text-[rgb(var(--fg)/0.55)]">{formatWhen(item.scannedAt)}</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Remove ${item.name}`}
+                  onClick={() => onDeleteScan(item.id)}
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[rgb(var(--fg)/0.55)] hover:bg-[rgb(var(--fg)/0.08)] hover:text-[rgb(var(--fg))]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </aside>
+      <div>
+        <main className="mx-auto min-h-[calc(100vh-4rem)] max-w-7xl px-4 py-4 md:px-8 lg:px-12">{children}</main>
+        <footer className="px-4 py-6 text-center text-[13px] text-[rgb(var(--fg)/0.55)]">
           {footer ?? <p>Agents run on Google Cloud Vertex AI with Gemini.</p>}
         </footer>
       </div>
-
-      <nav className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-around border-t border-[rgba(24,24,27,0.08)] bg-[#F7F5FB]/95 px-2 py-2 backdrop-blur-xl md:hidden">
-        {NAV.map((item) => (
-          <NavButton key={item.id} item={item} active={screen === item.id} onNavigate={onNavigate} compact />
-        ))}
-      </nav>
     </div>
   );
 }
 
-function NavButton({
-  item,
-  active,
-  onNavigate,
-  compact = false,
-}: {
-  item: (typeof NAV)[number];
-  active: boolean;
-  onNavigate: (screen: Screen) => void;
-  compact?: boolean;
-}) {
-  const Icon = item.icon;
-  return (
-    <button
-      type="button"
-      title={item.label}
-      aria-current={active ? "page" : undefined}
-      onClick={() => onNavigate(item.id)}
-      className={`flex items-center justify-center rounded-xl transition ${
-        compact ? "h-11 w-11" : "h-11 w-11"
-      } ${active ? "bg-[#18181B] text-[#F7F5FB]" : "text-[rgba(24,24,27,0.55)] hover:bg-[rgba(24,24,27,0.06)] hover:text-[#18181B]"}`}
-    >
-      <Icon className="h-5 w-5" />
-    </button>
-  );
+function formatWhen(iso: string) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
