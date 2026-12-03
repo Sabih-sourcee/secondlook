@@ -33,7 +33,7 @@ export function HomeScreen({
           <button
             type="button"
             onClick={onChoose}
-            className="inline-flex items-center gap-2.5 rounded-full bg-[#18181B] px-6 py-3.5 text-sm font-medium text-[#F7F5FB] shadow-[0_8px_20px_-12px_rgba(24,24,27,0.7)] transition hover:bg-black"
+            className="inline-flex items-center gap-2.5 rounded-full bg-[#18181B] px-6 py-3.5 text-sm font-medium text-[#F7F5FB] shadow-[0_8px_20px_-12px_rgba(24,24,27,0.7)] transition hover:opacity-90"
           >
             <FolderOpen className="h-5 w-5" />
             Choose project folder
@@ -41,7 +41,7 @@ export function HomeScreen({
           <button
             type="button"
             onClick={() => onDemo()}
-            className="inline-flex items-center gap-2 rounded-full border border-[rgba(24,24,27,0.1)] bg-white px-5 py-3.5 text-sm font-medium text-[#18181B] shadow-sm transition hover:border-[rgba(24,24,27,0.2)]"
+            className="inline-flex items-center gap-2 rounded-full border border-[rgba(24,24,27,0.1)] bg-[#FFFFFF] px-5 py-3.5 text-sm font-medium text-[#18181B] shadow-[0_4px_14px_-8px_rgba(24,24,27,0.14)] transition hover:border-[rgba(24,24,27,0.2)]"
           >
             Try demo project
           </button>
@@ -50,8 +50,8 @@ export function HomeScreen({
           </button>
         </div>
         {hint && (
-          <div className="mt-6 inline-flex items-center gap-2 rounded-xl border border-[rgba(24,24,27,0.08)] bg-white px-4 py-3 text-[13px] shadow-sm">
-            <span className="h-2 w-2 animate-pulse rounded-full bg-[#F2836B]" />
+          <div className="mt-6 inline-flex items-center gap-2 rounded-xl border border-[rgba(24,24,27,0.08)] bg-[#FFFFFF] px-4 py-3 text-[13px] shadow-[0_4px_14px_-8px_rgba(24,24,27,0.14)]">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-[#18181B]" />
             {hint}
           </div>
         )}
@@ -68,14 +68,14 @@ export function HomeScreen({
               key={project.name}
               type="button"
               onClick={() => onDemo(project.name, project.path)}
-              className={`${card} group flex flex-col justify-between gap-4 p-6 text-left transition hover:shadow-cardHover`}
+              className={`${card} group flex flex-col justify-between gap-4 p-6 text-left transition hover:shadow-[0_10px_28px_-14px_rgba(24,24,27,0.16)]`}
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <h3 className="truncate text-base font-semibold">{project.name}</h3>
                   <p className="mt-0.5 truncate text-[13px] text-[rgba(24,24,27,0.5)]">{project.path}</p>
                 </div>
-                <span className="shrink-0 rounded-full bg-[rgba(242,131,107,0.16)] px-2.5 py-1 text-xs font-medium text-[#F2836B]">
+                <span className="shrink-0 rounded-full bg-[rgba(24,24,27,0.06)] px-2.5 py-1 text-xs font-medium text-[rgba(24,24,27,0.62)]">
                   {project.fixed}
                 </span>
               </div>
@@ -111,7 +111,7 @@ function Step({
   return (
     <div className={`${card} flex items-center gap-4 p-4`}>
       <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${tone}`}>{icon}</div>
-      <p className="text-[13px] leading-5 text-[#1a1b22]">
+      <p className="text-[13px] leading-5 text-[#18181B]">
         <span className="text-sm font-medium">{title}</span> {text}
       </p>
     </div>

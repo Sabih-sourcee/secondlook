@@ -2,13 +2,13 @@ import { Loader2, Search, ShieldCheck } from "lucide-react";
 import type { Finding, Severity, Verdict } from "@/lib/types";
 
 export const card =
-  "rounded-[20px] border border-[rgba(24,24,27,0.08)] bg-white shadow-[0_8px_28px_-16px_rgba(24,24,27,0.18)]";
+  "rounded-[20px] border border-[rgba(24,24,27,0.08)] bg-[#FFFFFF] shadow-[0_8px_28px_-16px_rgba(24,24,27,0.18)]";
 
 export function SeverityChip({ severity }: { severity: Severity }) {
   const label = severity === "high" ? "High" : severity === "medium" ? "Medium" : "Low";
   const tone =
     severity === "high"
-      ? "bg-[rgba(242,131,107,0.16)] text-[#F2836B]"
+      ? "bg-[#F2836B]/[0.16] text-[#F2836B]"
       : "bg-[rgba(24,24,27,0.06)] text-[rgba(24,24,27,0.62)]";
   return <span className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-xs font-medium ${tone}`}>{label}</span>;
 }
@@ -16,7 +16,7 @@ export function SeverityChip({ severity }: { severity: Severity }) {
 export function VerdictChip({ verdict, long = false }: { verdict: Verdict; long?: boolean }) {
   if (verdict === "confirmed") {
     return (
-      <span className="inline-flex shrink-0 items-center rounded-full bg-[rgba(242,131,107,0.16)] px-2.5 py-1 text-xs font-medium text-[#F2836B]">
+      <span className="inline-flex shrink-0 items-center rounded-full bg-[#F2836B]/[0.16] px-2.5 py-1 text-xs font-medium text-[#F2836B]">
         {long ? "Confirmed" : "Real"}
       </span>
     );

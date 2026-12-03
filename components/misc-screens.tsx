@@ -32,7 +32,7 @@ export function HistoryScreen({
         ))}
       </div>
       {project && (
-        <button type="button" onClick={onResults} className="mt-6 text-sm font-medium text-[#F2836B]">
+        <button type="button" onClick={onResults} className="mt-6 text-sm font-medium text-[#18181B]">
           Open the latest {project.name} report
         </button>
       )}

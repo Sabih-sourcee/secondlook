@@ -55,7 +55,7 @@ export function ScanningScreen({
 
   return (
     <div className="flex flex-col gap-6 py-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-[20px] border border-[rgba(24,24,27,0.08)] bg-white px-5 py-4 shadow-[0_8px_28px_-16px_rgba(24,24,27,0.18)]">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-[20px] border border-[rgba(24,24,27,0.08)] bg-[#FFFFFF] px-5 py-4 shadow-[0_8px_28px_-16px_rgba(24,24,27,0.18)]">
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[rgba(24,24,27,0.06)] text-[#18181B]">
             <Folder className="h-5 w-5" />
@@ -63,8 +63,8 @@ export function ScanningScreen({
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <span className="truncate text-lg font-semibold">{project.name}</span>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[rgba(242,131,107,0.16)] px-2.5 py-0.5 text-[11px] font-medium text-[#F2836B]">
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#F2836B]" />
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[rgba(24,24,27,0.06)] px-2.5 py-0.5 text-[11px] font-medium text-[rgba(24,24,27,0.7)]">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#18181B]" />
                 {percent >= 100 ? "Finishing" : "Scanning"}
               </span>
             </div>
@@ -81,7 +81,7 @@ export function ScanningScreen({
           <button
             type="button"
             onClick={onStop}
-            className="inline-flex items-center gap-2 rounded-full bg-[#18181B] px-5 py-2.5 text-sm font-medium text-[#F7F5FB] transition hover:bg-black"
+            className="inline-flex items-center gap-2 rounded-full bg-[#18181B] px-5 py-2.5 text-sm font-medium text-[#F7F5FB] transition hover:opacity-90"
           >
             <CircleStop className="h-4 w-4" />
             Stop scan
@@ -151,9 +151,9 @@ export function ScanningScreen({
                     <div
                       className={`flex flex-col gap-2 rounded-2xl p-4 ${
                         message.chip === "real"
-                          ? "bg-[rgba(242,131,107,0.12)]"
+                          ? "bg-[#F2836B]/[0.12]"
                           : "bg-[rgba(24,24,27,0.04)]"
-                      } ${finder ? "rounded-tl-sm" : "rounded-tr-sm"} ${message.spotlight ? "ring-1 ring-[rgba(24,24,27,0.18)]" : ""}`}
+                      } ${finder ? "rounded-tl-sm" : "rounded-tr-sm"} ${message.spotlight ? "outline outline-1 outline-[rgba(24,24,27,0.18)]" : ""}`}
                     >
                       <p className="text-sm leading-[22px]">
                         {message.file && <span className="font-medium">{message.file} </span>}
@@ -162,7 +162,7 @@ export function ScanningScreen({
                       {message.chip === "checking" && <CheckingChip />}
                       {message.chip === "real" && (
                         <div className={finder ? "" : "flex justify-end"}>
-                          <span className="rounded-full bg-[rgba(242,131,107,0.2)] px-2.5 py-1 text-xs font-medium text-[#F2836B]">
+                          <span className="rounded-full bg-[#F2836B]/[0.2] px-2.5 py-1 text-xs font-medium text-[#F2836B]">
                             Real
                           </span>
                         </div>
@@ -199,7 +199,7 @@ export function ScanningScreen({
         <div className={`${card} p-5 xl:col-span-3`}>
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-base font-semibold">Live findings</h2>
-            <span className="rounded-full bg-[rgba(242,131,107,0.16)] px-2 py-0.5 text-[11px] font-medium text-[#F2836B]">
+            <span className="rounded-full bg-[#F2836B]/[0.16] px-2 py-0.5 text-[11px] font-medium text-[#F2836B]">
               {confirmed} real
             </span>
           </div>
@@ -217,7 +217,7 @@ export function ScanningScreen({
                         message.chip === "false"
                           ? "bg-[rgba(24,24,27,0.06)] text-[rgba(24,24,27,0.55)]"
                           : high
-                            ? "bg-[rgba(242,131,107,0.16)] text-[#F2836B]"
+                            ? "bg-[#F2836B]/[0.16] text-[#F2836B]"
                             : "bg-[rgba(24,24,27,0.06)] text-[rgba(24,24,27,0.62)]"
                       }`}
                     >
@@ -263,7 +263,7 @@ function Counter({
 }) {
   return (
     <div className={`${card} relative overflow-hidden p-5`}>
-      {accent && <div className="absolute -right-6 -top-6 h-20 w-20 rounded-full bg-[rgba(242,131,107,0.18)]" />}
+      {accent && <div className="absolute -right-6 -top-6 h-20 w-20 rounded-full bg-[#F2836B]/[0.18]" />}
       <div className="relative flex items-center justify-between">
         <span className={`text-xs font-medium ${accent ? "text-[#F2836B]" : "text-[rgba(24,24,27,0.5)]"}`}>{label}</span>
         <span className={accent ? "text-[#F2836B]" : "text-[rgba(24,24,27,0.4)]"}>{icon}</span>
@@ -329,7 +329,7 @@ function TreeBranch({ node, progress, depth }: { node: TreeNode; progress: numbe
       <div
         className={`flex items-center justify-between rounded-xl px-2.5 py-1.5 ${
           state === "current"
-            ? "bg-[rgba(242,131,107,0.16)] text-[#18181B]"
+            ? "bg-[rgba(24,24,27,0.06)] text-[#18181B]"
             : state === "pending"
               ? "text-[rgba(24,24,27,0.38)]"
               : "text-[#18181B]"
@@ -339,7 +339,7 @@ function TreeBranch({ node, progress, depth }: { node: TreeNode; progress: numbe
           <FileCode className="h-4 w-4 shrink-0" />
           <span className="truncate">{node.name}</span>
         </div>
-        {state === "current" && <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#F2836B]" />}
+        {state === "current" && <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#18181B]" />}
         {state === "done" && <CheckCircle2 className="h-4 w-4 shrink-0 text-[#18181B]" />}
         {state === "pending" && <Clock className="h-3.5 w-3.5 shrink-0" />}
       </div>
@@ -363,11 +363,11 @@ function LocalList({ files, progress }: { files: string[]; progress: number }) {
           <div
             key={file}
             className={`flex items-center justify-between rounded-xl px-2.5 py-1.5 ${
-              state === "current" ? "bg-[rgba(242,131,107,0.16)]" : state === "pending" ? "text-[rgba(24,24,27,0.38)]" : ""
+              state === "current" ? "bg-[rgba(24,24,27,0.06)]" : state === "pending" ? "text-[rgba(24,24,27,0.38)]" : ""
             }`}
           >
             <span className="truncate">{file}</span>
-            {state === "current" && <Loader2 className="h-4 w-4 animate-spin text-[#F2836B]" />}
+            {state === "current" && <Loader2 className="h-4 w-4 animate-spin text-[#18181B]" />}
             {state === "done" && <CheckCircle2 className="h-4 w-4" />}
             {state === "pending" && <Clock className="h-3.5 w-3.5" />}
           </div>

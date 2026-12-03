@@ -4,9 +4,9 @@
 
 :root {
   color-scheme: light;
-  --ink: #18181b;
-  --base: #f7f5fb;
-  --coral: #f2836b;
+  --ink: #18181B;
+  --base: #F7F5FB;
+  --coral: #F2836B;
 }
 
 html,
@@ -16,9 +16,9 @@ body {
 
 body {
   margin: 0;
-  background: linear-gradient(180deg, #f7f5fb 0%, #f3f0f8 100%);
+  background: linear-gradient(180deg, #F7F5FB 0%, #FFFFFF 100%);
   background-attachment: fixed;
-  color: #18181b;
+  color: #18181B;
 }
 
 button,
@@ -26,8 +26,22 @@ input {
   font-family: inherit;
 }
 
+a {
+  color: #18181B;
+}
+
+:focus-visible {
+  outline: 2px solid #18181B;
+  outline-offset: 2px;
+}
+
 ::selection {
-  background: rgba(242, 131, 107, 0.28);
+  background: rgba(24, 24, 27, 0.14);
+  color: #18181B;
+}
+
+* {
+  scrollbar-color: rgba(24, 24, 27, 0.35) #F7F5FB;
 }
 
 @keyframes rise {

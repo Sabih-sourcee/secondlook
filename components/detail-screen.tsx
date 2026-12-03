@@ -68,7 +68,7 @@ export function DetailScreen({
               <div
                 key={line.n}
                 className={`relative flex items-start gap-4 rounded px-2 ${
-                  line.flag ? "bg-[rgba(242,131,107,0.18)]" : ""
+                  line.flag ? "bg-[#F2836B]/[0.18]" : ""
                 }`}
               >
                 {line.flag && <span className="absolute bottom-0 left-0 top-0 w-1 rounded bg-[#F2836B]" />}
@@ -95,7 +95,7 @@ export function DetailScreen({
                 <p className="text-[13px] text-[rgba(24,24,27,0.6)]">{finding.finderNote}</p>
               </div>
             </div>
-            <div className="flex items-start gap-3 rounded-xl bg-[rgba(242,131,107,0.1)] p-3">
+            <div className="flex items-start gap-3 rounded-xl bg-[rgba(24,24,27,0.04)] p-3">
               <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#F2836B] text-[#18181B]">
                 <ShieldCheck className="h-4 w-4" />
               </div>
@@ -154,7 +154,7 @@ function DiffPane({ label, tone, text }: { label: string; tone: "before" | "afte
       <p className="mb-1 text-xs font-medium text-[rgba(24,24,27,0.5)]">{label}</p>
       <pre
         className={`overflow-x-auto whitespace-pre-wrap rounded-xl p-4 font-mono text-[13px] leading-6 ${
-          tone === "before" ? "bg-[rgba(242,131,107,0.14)] text-[#18181B]" : "bg-[rgba(24,24,27,0.04)] text-[#18181B]"
+          tone === "before" ? "bg-[#F2836B]/[0.14] text-[#18181B]" : "bg-[rgba(24,24,27,0.04)] text-[#18181B]"
         }`}
       >
         {text

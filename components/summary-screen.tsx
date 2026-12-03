@@ -41,7 +41,7 @@ export function SummaryScreen({
           <button
             type="button"
             onClick={onScanAgain}
-            className="inline-flex items-center gap-2 rounded-full border border-[rgba(24,24,27,0.08)] bg-white px-5 py-2.5 text-sm font-medium shadow-sm"
+            className="inline-flex items-center gap-2 rounded-full border border-[rgba(24,24,27,0.08)] bg-[#FFFFFF] px-5 py-2.5 text-sm font-medium shadow-[0_4px_14px_-8px_rgba(24,24,27,0.14)]"
           >
             <RefreshCw className="h-4 w-4" />
             Scan again
@@ -65,7 +65,7 @@ export function SummaryScreen({
               <span className="text-[32px] font-semibold text-[rgba(24,24,27,0.4)] tabular-nums">54</span>
               <ArrowRight className="h-5 w-5 text-[rgba(24,24,27,0.35)]" />
               <span className="text-[40px] font-semibold leading-none tabular-nums">{score}</span>
-              <span className="rounded-full bg-[rgba(242,131,107,0.16)] px-2 py-1 text-xs font-medium text-[#F2836B]">
+              <span className="rounded-full bg-[#F2836B]/[0.16] px-2 py-1 text-xs font-medium text-[#F2836B]">
                 +{gain} pts
               </span>
             </div>
@@ -100,14 +100,14 @@ export function SummaryScreen({
         <div className={`${card} flex flex-col gap-4 p-6`}>
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-semibold">Fixed ({applied.length})</h2>
-            <span className="rounded-full bg-[rgba(242,131,107,0.16)] px-2.5 py-1 text-xs font-medium text-[#F2836B]">
+            <span className="rounded-full bg-[rgba(24,24,27,0.06)] px-2.5 py-1 text-xs font-medium text-[rgba(24,24,27,0.62)]">
               Verified
             </span>
           </div>
           <div className="flex flex-col gap-3">
             {applied.map((finding) => (
               <div key={finding.id} className="flex items-start gap-3 rounded-xl bg-[rgba(24,24,27,0.03)] p-3">
-                <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[rgba(242,131,107,0.18)] text-[#F2836B]">
+                <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[rgba(24,24,27,0.06)] text-[#18181B]">
                   <ShieldCheck className="h-3.5 w-3.5" />
                 </span>
                 <div>
@@ -123,7 +123,7 @@ export function SummaryScreen({
               </div>
             ))}
             {open.length > 0 && (
-              <button type="button" onClick={onApplyAll} className="self-start text-sm font-medium text-[#F2836B]">
+              <button type="button" onClick={onApplyAll} className="self-start text-sm font-medium text-[#18181B]">
                 Apply remaining fixes
               </button>
             )}
@@ -144,7 +144,7 @@ export function SummaryScreen({
             {dismissed.map((finding) => (
               <div
                 key={finding.id}
-                className={`rounded-xl p-3 ${finding.spotlight ? "bg-[rgba(24,24,27,0.05)] ring-1 ring-[rgba(24,24,27,0.1)]" : "bg-[rgba(24,24,27,0.03)]"}`}
+                className={`rounded-xl p-3 ${finding.spotlight ? "bg-[rgba(24,24,27,0.05)] outline outline-1 outline-[rgba(24,24,27,0.1)]" : "bg-[rgba(24,24,27,0.03)]"}`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-sm font-medium">{finding.title}</p>

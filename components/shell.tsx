@@ -24,7 +24,7 @@ export function Shell({
   footer?: ReactNode;
 }) {
   return (
-    <div className="min-h-screen text-[#1a1b22]">
+    <div className="min-h-screen text-[#18181B]">
       <aside className="fixed bottom-0 left-0 top-0 z-40 hidden w-20 flex-col items-center border-r border-[rgba(24,24,27,0.06)] bg-[#F7F5FB]/80 py-6 backdrop-blur-xl md:flex">
         <nav className="mt-16 flex flex-col items-center gap-4">
           {NAV.map((item) => (

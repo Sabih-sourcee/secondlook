@@ -66,7 +66,7 @@ export function ResultsScreen({
           <button
             type="button"
             onClick={onExport}
-            className="inline-flex items-center gap-2 rounded-full border border-[rgba(24,24,27,0.08)] bg-white px-5 py-2.5 text-sm font-medium shadow-sm"
+            className="inline-flex items-center gap-2 rounded-full border border-[rgba(24,24,27,0.08)] bg-[#FFFFFF] px-5 py-2.5 text-sm font-medium shadow-[0_4px_14px_-8px_rgba(24,24,27,0.14)]"
           >
             <Download className="h-4 w-4" />
             Export report
@@ -115,7 +115,7 @@ export function ResultsScreen({
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <span className="inline-flex items-center gap-2 rounded-lg bg-[rgba(242,131,107,0.14)] px-3 py-2 text-xs font-medium text-[#18181B]">
+              <span className="inline-flex items-center gap-2 rounded-lg bg-[#F2836B]/[0.14] px-3 py-2 text-xs font-medium text-[#18181B]">
                 <span className="h-2 w-2 rounded-full bg-[#F2836B]" />
                 {confirmed.length} Confirmed
               </span>
@@ -124,7 +124,7 @@ export function ResultsScreen({
                 {dismissed.length} Dismissed
               </span>
               <span className="inline-flex items-center gap-2 rounded-lg bg-[rgba(24,24,27,0.05)] px-3 py-2 text-xs font-medium">
-                <ShieldCheck className="h-4 w-4 text-[#F2836B]" />
+                <ShieldCheck className="h-4 w-4 text-[#18181B]" />
                 {ready} fixes ready
               </span>
             </div>
@@ -134,7 +134,7 @@ export function ResultsScreen({
         <div className={`${card} flex flex-col justify-between gap-4 p-6 lg:col-span-4`}>
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-[rgba(24,24,27,0.5)]">Agent triage</span>
-            <span className="rounded-full bg-[rgba(242,131,107,0.16)] px-2.5 py-1 text-[11px] font-medium text-[#F2836B]">
+            <span className="rounded-full bg-[rgba(24,24,27,0.06)] px-2.5 py-1 text-[11px] font-medium text-[rgba(24,24,27,0.62)]">
               Verified
             </span>
           </div>
@@ -171,7 +171,7 @@ export function ResultsScreen({
               className={`rounded-full px-4 py-2 text-xs font-medium transition ${
                 filter === item
                   ? "bg-[#18181B] text-[#F7F5FB]"
-                  : "border border-[rgba(24,24,27,0.08)] bg-white text-[rgba(24,24,27,0.62)]"
+                  : "border border-[rgba(24,24,27,0.08)] bg-[#FFFFFF] text-[rgba(24,24,27,0.62)]"
               }`}
             >
               {item}
@@ -184,7 +184,7 @@ export function ResultsScreen({
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search findings or files..."
-            className="w-full rounded-full border border-[rgba(24,24,27,0.08)] bg-white py-2 pl-10 pr-4 text-sm outline-none focus:border-[#18181B]"
+            className="w-full rounded-full border border-[rgba(24,24,27,0.08)] bg-[#FFFFFF] py-2 pl-10 pr-4 text-sm outline-none focus:border-[#18181B]"
           />
         </div>
       </div>
@@ -209,7 +209,7 @@ export function ResultsScreen({
             <div className="flex items-center gap-2">
               <VerdictChip verdict={finding.verdict} long={finding.verdict === "dismissed"} />
               {finding.verdict === "confirmed" && (
-                <span className="rounded-full bg-[rgba(242,131,107,0.14)] px-2.5 py-1 text-[11px] font-medium text-[#F2836B]">
+                <span className="rounded-full bg-[rgba(24,24,27,0.06)] px-2.5 py-1 text-[11px] font-medium text-[rgba(24,24,27,0.62)]">
                   {finding.applied ? "Applied" : "Fix ready"}
                 </span>
               )}
