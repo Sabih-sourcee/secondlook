@@ -8,11 +8,11 @@ const config: Config = {
       current: "currentColor",
       white: "#FFFFFF",
       ink: "#18181B",
-      base: "#F7F5FB",
       coral: "#F2836B",
       // Preflight reads colors.gray.400 for input placeholders. The value is an ink tint.
+      // Do not add a colour named "base": it overrides the text-base font-size utility.
       gray: {
-        400: "rgba(24, 24, 27, 0.4)",
+        400: "rgba(24, 24, 27, 0.55)",
       },
     },
     ringColor: {

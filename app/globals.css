@@ -54,7 +54,7 @@ a {
 
 input::placeholder,
 textarea::placeholder {
-  color: rgba(24, 24, 27, 0.4);
+  color: rgba(24, 24, 27, 0.55);
   opacity: 1;
 }
 

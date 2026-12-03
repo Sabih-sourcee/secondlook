@@ -50,7 +50,7 @@ export function ResultsScreen({
     <div className="flex flex-col gap-8 py-6">
       <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
         <div>
-          <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[rgba(24,24,27,0.5)]">
+          <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[rgba(24,24,27,0.55)]">
             Verification complete <span className="px-1">/</span> {project.source === "demo" ? "2m 14s" : "just now"}
           </p>
           <h1 className="mt-1 text-[32px] font-semibold leading-10 tracking-[-0.02em]">Scan complete: {project.name}</h1>
@@ -102,15 +102,15 @@ export function ResultsScreen({
             <div className="absolute inset-0 flex flex-col items-center justify-center">
               <span className="text-2xl font-semibold tabular-nums">
                 {score}
-                <span className="text-[13px] font-normal text-[rgba(24,24,27,0.45)]">/100</span>
+                <span className="text-[13px] font-normal text-[rgba(24,24,27,0.55)]">/100</span>
               </span>
               <span className="text-[11px] font-medium text-[#F2836B]">Safer</span>
             </div>
           </div>
           <div className="flex flex-1 flex-col gap-4">
             <div>
-              <p className="text-xs font-medium text-[rgba(24,24,27,0.5)]">Posture summary</p>
-              <p className="mt-1 text-base font-semibold">
+              <p className="text-xs font-medium text-[rgba(24,24,27,0.55)]">Posture summary</p>
+              <p className="mt-1 text-base font-semibold text-[#18181B]">
                 {confirmed.length} real issues found, {dismissed.length} false alarms dismissed, {project.files.length} files checked
               </p>
             </div>
@@ -133,7 +133,7 @@ export function ResultsScreen({
 
         <div className={`${card} flex flex-col justify-between gap-4 p-6 lg:col-span-4`}>
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[rgba(24,24,27,0.5)]">Agent triage</span>
+            <span className="text-xs font-medium text-[rgba(24,24,27,0.55)]">Agent triage</span>
             <span className="rounded-full bg-[rgba(24,24,27,0.06)] px-2.5 py-1 text-[11px] font-medium text-[rgba(24,24,27,0.62)]">
               Verified
             </span>
@@ -146,7 +146,7 @@ export function ResultsScreen({
                 </span>
                 <span className="text-sm">Finder</span>
               </div>
-              <span className="text-[13px] text-[rgba(24,24,27,0.5)]">{findings.length} candidates flagged</span>
+              <span className="text-[13px] text-[rgba(24,24,27,0.55)]">{findings.length} candidates flagged</span>
             </div>
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
@@ -155,7 +155,7 @@ export function ResultsScreen({
                 </span>
                 <span className="text-sm">Checker</span>
               </div>
-              <span className="text-[13px] text-[rgba(24,24,27,0.5)]">{dismissed.length} false alarms filtered</span>
+              <span className="text-[13px] text-[rgba(24,24,27,0.55)]">{dismissed.length} false alarms filtered</span>
             </div>
           </div>
         </div>
@@ -179,7 +179,7 @@ export function ResultsScreen({
           ))}
         </div>
         <div className="relative w-full md:w-72">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[rgba(24,24,27,0.4)]" />
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[rgba(24,24,27,0.55)]" />
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -190,7 +190,7 @@ export function ResultsScreen({
       </div>
 
       <div className={`${card} flex flex-col p-2`}>
-        {rows.length === 0 && <p className="px-4 py-8 text-sm text-[rgba(24,24,27,0.5)]">No findings match that filter.</p>}
+        {rows.length === 0 && <p className="px-4 py-8 text-sm text-[rgba(24,24,27,0.55)]">No findings match that filter.</p>}
         {rows.map((finding) => (
           <button
             key={finding.id}
@@ -201,8 +201,8 @@ export function ResultsScreen({
             <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex min-w-0 flex-1 items-center gap-3">
               <SeverityChip severity={finding.severity} />
-              <span className="truncate text-base font-semibold">{finding.title}</span>
-              <span className="hidden truncate text-[13px] text-[rgba(24,24,27,0.5)] md:inline">
+              <span className="truncate text-base font-semibold text-[#18181B]">{finding.title}</span>
+              <span className="hidden truncate text-[13px] text-[rgba(24,24,27,0.55)] md:inline">
                 {finding.file}:{finding.line}
               </span>
             </div>
@@ -213,7 +213,7 @@ export function ResultsScreen({
                   {finding.applied ? "Applied" : "Fix ready"}
                 </span>
               )}
-              <ChevronRight className="h-5 w-5 text-[rgba(24,24,27,0.35)]" />
+              <ChevronRight className="h-5 w-5 text-[rgba(24,24,27,0.55)]" />
             </div>
             </div>
             {finding.spotlight && (

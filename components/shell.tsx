@@ -52,7 +52,7 @@ export function Shell({
         <main className="mx-auto min-h-[calc(100vh-4rem)] max-w-7xl px-4 pb-24 pt-16 md:px-8 md:pb-10 lg:px-12">
           {children}
         </main>
-        <footer className="px-4 py-6 text-center text-[13px] text-[rgba(24,24,27,0.5)]">
+        <footer className="px-4 py-6 text-center text-[13px] text-[rgba(24,24,27,0.55)]">
           {footer ?? <p>Agents run on Google Cloud Vertex AI with Gemini.</p>}
         </footer>
       </div>

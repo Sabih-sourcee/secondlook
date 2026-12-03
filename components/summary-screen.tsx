@@ -29,7 +29,7 @@ export function SummaryScreen({
     <div className="flex flex-col py-8">
       <section className="mb-8 flex flex-col justify-between gap-6 md:flex-row md:items-end">
         <div>
-          <p className="text-xs font-medium uppercase tracking-[0.14em] text-[rgba(24,24,27,0.5)]">Summary report</p>
+          <p className="text-xs font-medium uppercase tracking-[0.14em] text-[rgba(24,24,27,0.55)]">Summary report</p>
           <h1 className="mt-2 text-[32px] font-semibold leading-10 tracking-[-0.025em] md:text-[40px] md:leading-[48px]">
             Your app is safer.
           </h1>
@@ -60,10 +60,10 @@ export function SummaryScreen({
       <section className={`${card} mb-8 flex flex-col gap-6 p-6 md:p-8`}>
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
           <div>
-            <p className="text-xs font-medium uppercase tracking-[0.14em] text-[rgba(24,24,27,0.5)]">Security posture score</p>
+            <p className="text-xs font-medium uppercase tracking-[0.14em] text-[rgba(24,24,27,0.55)]">Security posture score</p>
             <div className="mt-2 flex items-baseline gap-3">
-              <span className="text-[32px] font-semibold text-[rgba(24,24,27,0.4)] tabular-nums">54</span>
-              <ArrowRight className="h-5 w-5 text-[rgba(24,24,27,0.35)]" />
+              <span className="text-[32px] font-semibold text-[rgba(24,24,27,0.55)] tabular-nums">54</span>
+              <ArrowRight className="h-5 w-5 text-[rgba(24,24,27,0.55)]" />
               <span className="text-[40px] font-semibold leading-none tabular-nums">{score}</span>
               <span className="rounded-full bg-[#F2836B]/[0.16] px-2 py-1 text-xs font-medium text-[#F2836B]">
                 +{gain} pts
@@ -72,13 +72,13 @@ export function SummaryScreen({
           </div>
           <div className="flex gap-8">
             <div className="text-right">
-              <p className="text-xs font-medium text-[rgba(24,24,27,0.5)]">Issues resolved</p>
+              <p className="text-xs font-medium text-[rgba(24,24,27,0.55)]">Issues resolved</p>
               <p className="text-lg font-semibold tabular-nums">
                 {applied.length} of {confirmed.length}
               </p>
             </div>
             <div className="text-right">
-              <p className="text-xs font-medium text-[rgba(24,24,27,0.5)]">False alarms filtered</p>
+              <p className="text-xs font-medium text-[rgba(24,24,27,0.55)]">False alarms filtered</p>
               <p className="text-lg font-semibold tabular-nums">{dismissed.length}</p>
             </div>
           </div>
@@ -88,7 +88,7 @@ export function SummaryScreen({
             <div className="absolute inset-y-0 left-0 rounded-full bg-[rgba(24,24,27,0.18)]" style={{ width: "54%" }} />
             <div className="relative h-full rounded-full bg-[#18181B]" style={{ width: `${score}%` }} />
           </div>
-          <div className="mt-2 flex justify-between text-[11px] font-medium text-[rgba(24,24,27,0.5)]">
+          <div className="mt-2 flex justify-between text-[11px] font-medium text-[rgba(24,24,27,0.55)]">
             <span>0</span>
             <span>Previous: 54</span>
             <span className="text-[#18181B]">Current: {score} / 100</span>
@@ -112,14 +112,14 @@ export function SummaryScreen({
                 </span>
                 <div>
                   <p className="text-sm">{finding.fixLabel}</p>
-                  <p className="text-[13px] text-[rgba(24,24,27,0.5)]">{finding.fixDetail}</p>
+                  <p className="text-[13px] text-[rgba(24,24,27,0.55)]">{finding.fixDetail}</p>
                 </div>
               </div>
             ))}
             {open.map((finding) => (
               <div key={finding.id} className="rounded-xl bg-[rgba(24,24,27,0.03)] p-3">
                 <p className="text-sm">{finding.fixLabel}</p>
-                <p className="text-[13px] text-[rgba(24,24,27,0.5)]">Still open. Patch is ready.</p>
+                <p className="text-[13px] text-[rgba(24,24,27,0.55)]">Still open. Patch is ready.</p>
               </div>
             ))}
             {open.length > 0 && (
@@ -128,7 +128,7 @@ export function SummaryScreen({
               </button>
             )}
             {applied.length === 0 && open.length === 0 && (
-              <p className="text-sm text-[rgba(24,24,27,0.5)]">No confirmed issues in this scan.</p>
+              <p className="text-sm text-[rgba(24,24,27,0.55)]">No confirmed issues in this scan.</p>
             )}
           </div>
         </div>
@@ -178,10 +178,10 @@ export function SummaryScreen({
             </span>
           </p>
         </div>
-        <span className="text-xs font-medium text-[rgba(24,24,27,0.5)]">Defensive review only</span>
+        <span className="text-xs font-medium text-[rgba(24,24,27,0.55)]">Defensive review only</span>
       </section>
 
-      <p className="pb-4 text-center text-[13px] text-[rgba(24,24,27,0.5)]">
+      <p className="pb-4 text-center text-[13px] text-[rgba(24,24,27,0.55)]">
         Powered by Gemini on Google Cloud Vertex AI. Defensive scanning only.
       </p>
     </div>

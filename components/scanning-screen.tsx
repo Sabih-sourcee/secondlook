@@ -68,7 +68,7 @@ export function ScanningScreen({
                 {percent >= 100 ? "Finishing" : "Scanning"}
               </span>
             </div>
-            <p className="truncate text-[13px] text-[rgba(24,24,27,0.5)]">{project.path}</p>
+            <p className="truncate text-[13px] text-[rgba(24,24,27,0.55)]">{project.path}</p>
           </div>
         </div>
         <div className="flex items-center gap-4">
@@ -99,19 +99,19 @@ export function ScanningScreen({
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-12">
         <div className={`${card} p-5 xl:col-span-3`}>
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-base font-semibold">Project files</h2>
-            <span className="text-[11px] font-medium text-[rgba(24,24,27,0.5)]">{project.files.length} total</span>
+            <h2 className="text-base font-semibold text-[#18181B]">Project files</h2>
+            <span className="text-[11px] font-medium text-[rgba(24,24,27,0.55)]">{project.files.length} total</span>
           </div>
           {project.source === "demo" ? <DemoTree progress={progress} /> : <LocalList files={project.files} progress={progress} />}
           {project.capped && (
-            <p className="mt-3 text-[11px] text-[rgba(24,24,27,0.5)]">Stopped at 500 files. node_modules and .git are skipped.</p>
+            <p className="mt-3 text-[11px] text-[rgba(24,24,27,0.55)]">Stopped at 500 files. node_modules and .git are skipped.</p>
           )}
         </div>
 
         <div className={`${card} flex flex-col gap-4 p-5 xl:col-span-6`}>
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <h2 className="text-base font-semibold">Agent debate</h2>
+              <h2 className="text-base font-semibold text-[#18181B]">Agent debate</h2>
               <span className="rounded-full bg-[rgba(24,24,27,0.05)] px-2.5 py-0.5 text-[11px] font-medium text-[rgba(24,24,27,0.55)]">
                 Live
               </span>
@@ -139,11 +139,11 @@ export function ScanningScreen({
                       {finder ? (
                         <>
                           <span className="font-medium">Finder</span>
-                          <span className="text-[rgba(24,24,27,0.45)]">{message.time}</span>
+                          <span className="text-[rgba(24,24,27,0.55)]">{message.time}</span>
                         </>
                       ) : (
                         <>
-                          <span className="text-[rgba(24,24,27,0.45)]">{message.time}</span>
+                          <span className="text-[rgba(24,24,27,0.55)]">{message.time}</span>
                           <span className="font-medium">Checker</span>
                         </>
                       )}
@@ -184,7 +184,7 @@ export function ScanningScreen({
             })}
           </div>
 
-          <div className="flex items-center gap-2 pt-1 text-[rgba(24,24,27,0.5)]">
+          <div className="flex items-center gap-2 pt-1 text-[rgba(24,24,27,0.55)]">
             <div className="flex items-center gap-1 rounded-full bg-[rgba(24,24,27,0.05)] px-3 py-1.5">
               <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#18181B]" />
               <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#18181B] [animation-delay:150ms]" />
@@ -198,20 +198,20 @@ export function ScanningScreen({
 
         <div className={`${card} p-5 xl:col-span-3`}>
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-base font-semibold">Live findings</h2>
+            <h2 className="text-base font-semibold text-[#18181B]">Live findings</h2>
             <span className="rounded-full bg-[#F2836B]/[0.16] px-2 py-0.5 text-[11px] font-medium text-[#F2836B]">
               {confirmed} real
             </span>
           </div>
           <div className="flex flex-col gap-2">
-            {latest.length === 0 && <p className="text-[13px] text-[rgba(24,24,27,0.5)]">Confirmed issues will land here.</p>}
+            {latest.length === 0 && <p className="text-[13px] text-[rgba(24,24,27,0.55)]">Confirmed issues will land here.</p>}
             {latest.map((message) => {
               const file = DEBATE.find((d) => d.findingId === message.findingId && d.file)?.file ?? "";
               const high = message.findingId === "sql" || message.findingId === "key" || message.findingId === "auth";
               return (
                 <div key={message.id} className="rise flex flex-col gap-1.5 rounded-xl bg-[rgba(24,24,27,0.03)] p-3">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-[11px] font-medium text-[rgba(24,24,27,0.5)]">{file}</span>
+                    <span className="truncate text-[11px] font-medium text-[rgba(24,24,27,0.55)]">{file}</span>
                     <span
                       className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
                         message.chip === "false"
@@ -265,14 +265,14 @@ function Counter({
     <div className={`${card} relative overflow-hidden p-5`}>
       {accent && <div className="absolute -right-6 -top-6 h-20 w-20 rounded-full bg-[#F2836B]/[0.18]" />}
       <div className="relative flex items-center justify-between">
-        <span className={`text-xs font-medium ${accent ? "text-[#F2836B]" : "text-[rgba(24,24,27,0.5)]"}`}>{label}</span>
-        <span className={accent ? "text-[#F2836B]" : "text-[rgba(24,24,27,0.4)]"}>{icon}</span>
+        <span className={`text-xs font-medium ${accent ? "text-[#F2836B]" : "text-[rgba(24,24,27,0.55)]"}`}>{label}</span>
+        <span className={accent ? "text-[#F2836B]" : "text-[rgba(24,24,27,0.55)]"}>{icon}</span>
       </div>
       <div className="relative mt-2 flex items-baseline gap-1">
         <span className={`text-[32px] font-semibold leading-10 tabular-nums ${accent ? "text-[#F2836B]" : "text-[#18181B]"}`}>
           {value}
         </span>
-        {suffix && <span className="text-base text-[rgba(24,24,27,0.4)] tabular-nums">{suffix}</span>}
+        {suffix && <span className="text-base text-[rgba(24,24,27,0.55)] tabular-nums">{suffix}</span>}
       </div>
     </div>
   );
@@ -312,7 +312,7 @@ function TreeBranch({ node, progress, depth }: { node: TreeNode; progress: numbe
     return (
       <div className={depth ? "pl-4" : ""}>
         <div className="flex items-center gap-2 rounded-lg px-2 py-1.5">
-          <FolderOpen className="h-4 w-4 text-[rgba(24,24,27,0.45)]" />
+          <FolderOpen className="h-4 w-4 text-[rgba(24,24,27,0.55)]" />
           <span className="text-sm font-medium">{node.name}</span>
         </div>
         <div className="flex flex-col gap-1">
@@ -331,7 +331,7 @@ function TreeBranch({ node, progress, depth }: { node: TreeNode; progress: numbe
           state === "current"
             ? "bg-[rgba(24,24,27,0.06)] text-[#18181B]"
             : state === "pending"
-              ? "text-[rgba(24,24,27,0.38)]"
+              ? "text-[rgba(24,24,27,0.55)]"
               : "text-[#18181B]"
         }`}
       >
@@ -349,7 +349,7 @@ function TreeBranch({ node, progress, depth }: { node: TreeNode; progress: numbe
 
 function LocalList({ files, progress }: { files: string[]; progress: number }) {
   if (!files.length) {
-    return <p className="text-[13px] text-[rgba(24,24,27,0.5)]">No source files in this folder. The demo findings still run.</p>;
+    return <p className="text-[13px] text-[rgba(24,24,27,0.55)]">No source files in this folder. The demo findings still run.</p>;
   }
   const cursor = Math.min(files.length - 1, Math.floor(progress * files.length));
   const start = Math.max(0, cursor - 6);
@@ -363,7 +363,7 @@ function LocalList({ files, progress }: { files: string[]; progress: number }) {
           <div
             key={file}
             className={`flex items-center justify-between rounded-xl px-2.5 py-1.5 ${
-              state === "current" ? "bg-[rgba(24,24,27,0.06)]" : state === "pending" ? "text-[rgba(24,24,27,0.38)]" : ""
+              state === "current" ? "bg-[rgba(24,24,27,0.06)]" : state === "pending" ? "text-[rgba(24,24,27,0.55)]" : ""
             }`}
           >
             <span className="truncate">{file}</span>

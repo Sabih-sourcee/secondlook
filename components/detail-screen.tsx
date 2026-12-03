@@ -24,7 +24,7 @@ export function DetailScreen({
   return (
     <div className="flex flex-col gap-6 py-6">
       <div className="flex flex-col gap-3">
-        <nav className="flex items-center gap-2 text-xs font-medium text-[rgba(24,24,27,0.5)]">
+        <nav className="flex items-center gap-2 text-xs font-medium text-[rgba(24,24,27,0.55)]">
           <button type="button" onClick={onBack} className="hover:text-[#18181B]">
             Results
           </button>
@@ -46,8 +46,8 @@ export function DetailScreen({
 
       {finding.spotlight && (
         <div className="rounded-[20px] border border-[rgba(24,24,27,0.1)] bg-[rgba(24,24,27,0.04)] px-5 py-4">
-          <p className="text-xs font-medium uppercase tracking-[0.14em] text-[rgba(24,24,27,0.5)]">False alarm</p>
-          <p className="mt-1 text-base font-semibold">Checker rejected this flag.</p>
+          <p className="text-xs font-medium uppercase tracking-[0.14em] text-[rgba(24,24,27,0.55)]">False alarm</p>
+          <p className="mt-1 text-base font-semibold text-[#18181B]">Checker rejected this flag.</p>
           <p className="mt-1 text-sm text-[rgba(24,24,27,0.62)]">{finding.checkerNote}</p>
         </div>
       )}
@@ -56,8 +56,8 @@ export function DetailScreen({
         <div className={`${card} flex flex-col gap-4 p-6 lg:col-span-7`}>
           <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-2">
-              <Code2 className="h-4 w-4 text-[rgba(24,24,27,0.45)]" />
-              <span className="truncate text-base font-semibold">{finding.file}</span>
+              <Code2 className="h-4 w-4 text-[rgba(24,24,27,0.55)]" />
+              <span className="truncate text-base font-semibold text-[#18181B]">{finding.file}</span>
             </div>
             <span className="rounded-full bg-[rgba(24,24,27,0.05)] px-2.5 py-1 text-[11px] font-medium text-[rgba(24,24,27,0.55)]">
               Lines {start}–{end}
@@ -72,7 +72,7 @@ export function DetailScreen({
                 }`}
               >
                 {line.flag && <span className="absolute bottom-0 left-0 top-0 w-1 rounded bg-[#F2836B]" />}
-                <span className={`w-6 shrink-0 select-none text-right ${line.flag ? "font-medium text-[#F2836B]" : "text-[rgba(24,24,27,0.35)]"}`}>
+                <span className={`w-6 shrink-0 select-none text-right ${line.flag ? "font-medium text-[#F2836B]" : "text-[rgba(24,24,27,0.55)]"}`}>
                   {line.n}
                 </span>
                 <pre className="whitespace-pre text-[#18181B]">{line.text || " "}</pre>
@@ -151,7 +151,7 @@ function DiffPane({ label, tone, text }: { label: string; tone: "before" | "afte
   const mark = tone === "before" ? "- " : "+ ";
   return (
     <div>
-      <p className="mb-1 text-xs font-medium text-[rgba(24,24,27,0.5)]">{label}</p>
+      <p className="mb-1 text-xs font-medium text-[rgba(24,24,27,0.55)]">{label}</p>
       <pre
         className={`overflow-x-auto whitespace-pre-wrap rounded-xl p-4 font-mono text-[13px] leading-6 ${
           tone === "before" ? "bg-[#F2836B]/[0.14] text-[#18181B]" : "bg-[rgba(24,24,27,0.04)] text-[#18181B]"

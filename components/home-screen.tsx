@@ -22,7 +22,7 @@ export function HomeScreen({
         onDragOver={(event) => event.preventDefault()}
         onDrop={onDrop}
       >
-        <p className="mb-2 text-[11px] font-medium uppercase tracking-[0.18em] text-[rgba(24,24,27,0.5)]">Workspace</p>
+        <p className="mb-2 text-[11px] font-medium uppercase tracking-[0.18em] text-[rgba(24,24,27,0.55)]">Workspace</p>
         <h1 className="mb-4 text-[32px] font-semibold leading-[40px] tracking-[-0.02em] text-[#18181B] md:text-[40px] md:leading-[48px] md:tracking-[-0.025em]">
           Hi, ready to check your app?
         </h1>
@@ -45,7 +45,7 @@ export function HomeScreen({
           >
             Try demo project
           </button>
-          <button type="button" onClick={onChoose} className="text-sm text-[rgba(24,24,27,0.5)] transition hover:text-[#18181B]">
+          <button type="button" onClick={onChoose} className="text-sm text-[rgba(24,24,27,0.55)] transition hover:text-[#18181B]">
             or drag a folder here
           </button>
         </div>
@@ -60,7 +60,7 @@ export function HomeScreen({
       <section className="mb-10">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-lg font-semibold tracking-tight">Recent projects</h2>
-          <span className="text-xs font-medium text-[rgba(24,24,27,0.5)]">3 scanned</span>
+          <span className="text-xs font-medium text-[rgba(24,24,27,0.55)]">3 scanned</span>
         </div>
         <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
           {RECENT.map((project) => (
@@ -72,16 +72,16 @@ export function HomeScreen({
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <h3 className="truncate text-base font-semibold">{project.name}</h3>
-                  <p className="mt-0.5 truncate text-[13px] text-[rgba(24,24,27,0.5)]">{project.path}</p>
+                  <h3 className="truncate text-base font-semibold text-[#18181B]">{project.name}</h3>
+                  <p className="mt-0.5 truncate text-[13px] text-[rgba(24,24,27,0.55)]">{project.path}</p>
                 </div>
                 <span className="shrink-0 rounded-full bg-[rgba(24,24,27,0.06)] px-2.5 py-1 text-xs font-medium text-[rgba(24,24,27,0.62)]">
                   {project.fixed}
                 </span>
               </div>
               <div className="flex items-center justify-between pt-1">
-                <span className="text-xs font-medium text-[rgba(24,24,27,0.5)]">{project.when}</span>
-                <ArrowRight className="h-4 w-4 text-[rgba(24,24,27,0.4)] transition group-hover:translate-x-0.5" />
+                <span className="text-xs font-medium text-[rgba(24,24,27,0.55)]">{project.when}</span>
+                <ArrowRight className="h-4 w-4 text-[rgba(24,24,27,0.55)] transition group-hover:translate-x-0.5" />
               </div>
             </button>
           ))}
