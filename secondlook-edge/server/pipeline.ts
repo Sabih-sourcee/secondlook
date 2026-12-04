@@ -44,12 +44,12 @@ export function packInputUpfront(req: RunRequest, maxFiles = 40, maxFileChars = 
           },
         ];
 
-  const files = sourceFiles.slice(0, maxFiles).map((file) => ({
+  const files = sourceFiles.slice(0, maxFiles).map((file: { path: string; content: string }) => ({
     path: file.path,
     content: file.content.length > maxFileChars ? file.content.slice(0, maxFileChars) : file.content,
   }));
 
-  const totalChars = files.reduce((sum, f) => sum + f.content.length, 0);
+  const totalChars = files.reduce((sum: number, file: { path: string; content: string }) => sum + file.content.length, 0);
 
   return {
     target: req.prompt.slice(0, 120),
