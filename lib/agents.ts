@@ -1,4 +1,10 @@
-import { GoogleGenAI, Type, type Schema } from "@google/genai";
+import {
+  GoogleGenAI,
+  Type,
+  type GenerateContentParameters,
+  type GenerateContentResponse,
+  type Schema,
+} from "@google/genai";
 import type { QuotaStatus } from "./quota";
 import type {
   CodeLine,
@@ -201,6 +207,182 @@ export function packSecurityFilesUpfront(
   return { payload, packedFiles, totalChars };
 }
 
+const GEMINI_KEY_RETRY_DELAY_MS = 5_000;
+const GEMINI_NOT_CONFIGURED =
+  "GEMINI_API_KEY is not configured in environment variables.";
+
+type GeminiKeySlot = 1 | 2 | 3;
+
+type GeminiKey = {
+  slot: GeminiKeySlot;
+  apiKey: string;
+};
+
+const GEMINI_KEY_ENV: Array<{ slot: GeminiKeySlot; name: string }> = [
+  { slot: 1, name: "GEMINI_API_KEY" },
+  { slot: 2, name: "GEMINI_API_KEY_2" },
+  { slot: 3, name: "GEMINI_API_KEY_3" },
+];
+
+function readGeminiKeys(): GeminiKey[] {
+  const keys: GeminiKey[] = [];
+  for (const candidate of GEMINI_KEY_ENV) {
+    const value = process.env[candidate.name];
+    if (typeof value === "string" && value.trim()) {
+      keys.push({ slot: candidate.slot, apiKey: value.trim() });
+    }
+  }
+  return keys;
+}
+
+export function hasGeminiApiKey(): boolean {
+  return readGeminiKeys().length > 0;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Try every configured key, then key 1 once more.
+ * One configured key becomes [key, key]: the original attempt plus one retry.
+ */
+function geminiAttemptOrder(keys: GeminiKey[]): GeminiKey[] {
+  if (keys.length === 0) return [];
+  return [...keys, keys[0]];
+}
+
+function httpStatus(err: unknown): number | undefined {
+  if (err && typeof err === "object" && "status" in err) {
+    const status = (err as { status?: unknown }).status;
+    if (typeof status === "number" && status >= 100 && status < 600) {
+      return status;
+    }
+  }
+  if (err instanceof Error) {
+    const match = err.message.match(/"code"\s*:\s*(\d{3})\b/);
+    if (match) return Number(match[1]);
+  }
+  return undefined;
+}
+
+function redactSecrets(message: string, secrets: string[]): string {
+  let out = message;
+  for (const secret of secrets) {
+    if (secret.length >= 8) out = out.split(secret).join("[redacted]");
+  }
+  return out
+    .replace(/([?&]key=)[^&\s"']+/gi, "$1[redacted]")
+    .replace(/\bAIza[0-9A-Za-z\-_]{10,}\b/g, "[redacted]")
+    .replace(/\bAQ\.[0-9A-Za-z\-_]{10,}\b/g, "[redacted]");
+}
+
+function summarizeGeminiError(err: unknown, secrets: string[]): string {
+  const status = httpStatus(err);
+  let detail = err instanceof Error ? err.message : "Unknown Gemini error";
+  const jsonStart = detail.indexOf("{");
+  if (jsonStart !== -1) {
+    try {
+      const parsed = JSON.parse(detail.slice(jsonStart)) as {
+        error?: { message?: string; status?: string };
+      };
+      const message = parsed.error?.message;
+      const statusText = parsed.error?.status;
+      if (typeof message === "string" && message.trim()) {
+        detail = statusText ? `${statusText}: ${message}` : message;
+      }
+    } catch {
+      // Keep the raw message when it is not JSON.
+    }
+  }
+  detail = redactSecrets(detail, secrets).replace(/\s+/g, " ").trim();
+  if (detail.length > 400) detail = `${detail.slice(0, 400)}…`;
+  if (status && !detail.includes(String(status))) {
+    return `HTTP ${status}: ${detail || "Unknown Gemini error"}`;
+  }
+  return detail || "Unknown Gemini error";
+}
+
+/**
+ * Prompt/schema mistakes are 400 INVALID_ARGUMENT and will fail on every key.
+ * A rejected key can use that same status, so those still rotate.
+ */
+function isPromptInvalidArgument(err: unknown): boolean {
+  if (httpStatus(err) !== 400) return false;
+  const raw = (err instanceof Error ? err.message : String(err)).toLowerCase();
+  const invalid =
+    raw.includes("invalid_argument") || raw.includes("invalid argument");
+  if (!invalid) return false;
+  if (
+    raw.includes("api key not valid") ||
+    raw.includes("api_key_invalid") ||
+    raw.includes("invalid api key") ||
+    raw.includes("api key expired") ||
+    raw.includes("permission denied") ||
+    raw.includes("permission_denied")
+  ) {
+    return false;
+  }
+  return true;
+}
+
+export async function callGeminiWithFallback(
+  params: GenerateContentParameters,
+  overrideKeys?: ReadonlyArray<{ slot: GeminiKeySlot; apiKey: string }>,
+): Promise<GenerateContentResponse> {
+  const keys = (overrideKeys ?? readGeminiKeys())
+    .map((key) => ({ slot: key.slot, apiKey: key.apiKey.trim() }))
+    .filter((key) => key.apiKey.length > 0);
+
+  if (keys.length === 0) {
+    throw new Error(GEMINI_NOT_CONFIGURED);
+  }
+
+  const secrets = keys.map((key) => key.apiKey);
+  const attempts = geminiAttemptOrder(keys);
+  const usingRequestKey = overrideKeys !== undefined;
+  let lastError: unknown;
+
+  for (let index = 0; index < attempts.length; index++) {
+    const { slot, apiKey } = attempts[index];
+    const isLast = index === attempts.length - 1;
+    const label = usingRequestKey ? "request key" : `key slot ${slot}`;
+    console.info(`[gemini] trying ${label}`);
+
+    try {
+      const ai = new GoogleGenAI({ apiKey });
+      return await ai.models.generateContent(params);
+    } catch (err) {
+      lastError = err;
+      const reason = summarizeGeminiError(err, secrets);
+
+      if (isPromptInvalidArgument(err)) {
+        console.warn(
+          `[gemini] ${label} failed: ${reason}. Prompt was rejected (HTTP 400 invalid argument); not retrying.`,
+        );
+        if (err instanceof Error) {
+          err.message = reason;
+          throw err;
+        }
+        throw new Error(reason);
+      }
+
+      if (isLast) {
+        console.warn(`[gemini] ${label} failed: ${reason}.`);
+        break;
+      }
+
+      console.warn(
+        `[gemini] ${label} failed: ${reason}. Waiting 5 seconds before the next key.`,
+      );
+      await sleep(GEMINI_KEY_RETRY_DELAY_MS);
+    }
+  }
+
+  const lastMessage = summarizeGeminiError(lastError, secrets);
+  throw new Error(`All Gemini keys failed: ${lastMessage}`);
+}
+
 /**
  * Requirement 1: Fixed Request Budget Per Run (Strict 2 Requests for Security Audit)
  * Requirement 2: Upfront Packed Data & Single-Pass Completion
@@ -212,14 +394,10 @@ export async function runSecondLookAgents(
   signal?: AbortSignal,
   quotaStatus?: QuotaStatus,
 ): Promise<void> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    throw new Error(
-      "GEMINI_API_KEY is not configured in environment variables.",
-    );
+  if (!hasGeminiApiKey()) {
+    throw new Error(GEMINI_NOT_CONFIGURED);
   }
 
-  const ai = new GoogleGenAI({ apiKey });
   const startTime = Date.now();
   const fileMap = new Map(files.map((f) => [f.path, f.content]));
 
@@ -241,7 +419,7 @@ export async function runSecondLookAgents(
   // =========================================================================
   // STAGE 1: FINDER AGENT (Fixed Request 1 of 2 - Single Pass Candidate Discovery)
   // =========================================================================
-  const finderResponse = await ai.models.generateContent({
+  const finderResponse = await callGeminiWithFallback({
     model: "gemini-3.5-flash-lite",
     contents: `Inspect this repository code and flag potential security weaknesses in a single pass:\n\n${packed.payload}`,
     config: {
@@ -308,7 +486,7 @@ export async function runSecondLookAgents(
 
   const checkerPrompt = `Verify the following candidate flags against the repository in a single pass:\n\n${candidatesSummary}\n\n=== REPOSITORY SOURCE CODE ===\n${packed.payload}`;
 
-  const checkerResponse = await ai.models.generateContent({
+  const checkerResponse = await callGeminiWithFallback({
     model: "gemini-3.5-flash-lite",
     contents: checkerPrompt,
     config: {

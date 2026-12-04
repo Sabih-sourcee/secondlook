@@ -100,7 +100,7 @@ export function SlopScanScreen({
             />
           </div>
           <p className="mt-4 text-xs text-[rgb(var(--fg)/0.62)]">
-            Single-pass read-only audit running. {liveCount} signal{liveCount === 1 ? "" : "s"} confirmed so far.
+            Local CSS theme check. {liveCount} finding{liveCount === 1 ? "" : "s"} so far.
           </p>
         </div>
       </div>
@@ -119,7 +119,7 @@ export function SlopScanScreen({
             <div className="flex flex-1 flex-col items-center justify-center py-10 text-center">
               <Loader2 className="mb-2 h-5 w-5 animate-spin text-[rgb(var(--fg)/0.35)]" />
               <p className="text-xs text-[rgb(var(--fg)/0.55)]">
-                Scanning UI files for repetitive layouts, generic copy, and visual clutter...
+                Checking CSS files for generic AI theme patterns...
               </p>
             </div>
           ) : (
@@ -160,7 +160,7 @@ export function SlopResultsScreen({
   summary,
   slopLevel = "low",
   scannedFilesCount,
-  remainingRequests,
+  score = null,
   onSubmitRepo,
   onChooseFolder,
 }: {
@@ -169,7 +169,7 @@ export function SlopResultsScreen({
   summary: string;
   slopLevel?: SlopLevel;
   scannedFilesCount?: number;
-  remainingRequests?: number;
+  score?: number | null;
   onSubmitRepo: (url: string) => void;
   onChooseFolder: () => void;
 }) {
@@ -202,6 +202,11 @@ export function SlopResultsScreen({
           <span className="rounded-full bg-[rgb(var(--fg)/0.06)] px-3 py-1 text-[rgb(var(--fg)/0.75)]">
             {findings.length} {findings.length === 1 ? "finding" : "findings"}
           </span>
+          {typeof score === "number" && (
+            <span className="rounded-full bg-[rgb(var(--fg)/0.06)] px-3 py-1 font-semibold tabular-nums text-[rgb(var(--fg))]">
+              Score {score}/100
+            </span>
+          )}
           <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-semibold uppercase tracking-wide ${slopLevelBadge(slopLevel)}`}>
             {slopLevel === "high" ? (
               <ShieldAlert className="h-3.5 w-3.5" />
@@ -220,7 +225,7 @@ export function SlopResultsScreen({
         {/* Main Area (7 cols): Agent Reasoning Overview */}
         <div className="flex flex-col gap-4 lg:col-span-7">
           <div className={`${card} p-6`}>
-            <h2 className="text-base font-semibold text-[rgb(var(--fg))]">Agent Reasoning Overview</h2>
+            <h2 className="text-base font-semibold text-[rgb(var(--fg))]">Theme score</h2>
             <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-[rgb(var(--fg)/0.8)]">
               {summary || "Single-pass UI craftsmanship audit complete."}
             </p>
@@ -235,7 +240,9 @@ export function SlopResultsScreen({
 
           {findings.length === 0 ? (
             <div className={`${card} px-5 py-8 text-center text-sm text-[rgb(var(--fg)/0.6)]`}>
-              No high-confidence AI slop signals found in the scanned UI files.
+              {scannedFilesCount === 0
+                ? "No CSS files found to check"
+                : "No generic AI theme patterns in these CSS files."}
             </div>
           ) : (
             <div className="space-y-3">
@@ -254,6 +261,12 @@ export function SlopResultsScreen({
                     {item.file}:{item.line}
                   </p>
                   <p className="mt-2 text-xs leading-relaxed text-[rgb(var(--fg)/0.8)]">{item.why}</p>
+                  {item.fixDetail && (
+                    <p className="mt-2 text-xs leading-relaxed text-[rgb(var(--fg)/0.65)]">
+                      <span className="font-semibold text-[rgb(var(--fg)/0.8)]">Fix: </span>
+                      {item.fixDetail}
+                    </p>
+                  )}
                 </article>
               ))}
             </div>

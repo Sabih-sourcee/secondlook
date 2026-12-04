@@ -3,6 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cloneFindings, reportMarkdown } from "@/lib/data";
 import { pickDirectory, projectFromDrop, projectFromFileList } from "@/lib/files";
+import {
+  cssSourcesFromProject,
+  projectFromCssDirectory,
+  projectFromCssDrop,
+  projectFromCssFileList,
+  projectFromCssGitHub,
+} from "@/src/slop/cssFiles";
+import { auditCssTheme } from "@/src/slop/themeAudit";
 import { buildPatchedZip } from "@/lib/patcher";
 import {
   applyTheme,
@@ -15,9 +23,8 @@ import {
   type ScanRecord,
   type Settings,
 } from "@/lib/prefs";
-import { runZeroAiSlopAudit } from "@/src/engine/zeroAiSlopAgent";
 import { CodeIngestionService, parseGitHubRepoUrl } from "@/src/services/githubIngestion";
-import type { ConfirmedSlopFinding, ProjectSnapshot } from "@/src/types/slopAudit";
+import type { ProjectSnapshot } from "@/src/types/slopAudit";
 import type { Finding, Project, Screen } from "@/lib/types";
 import { DetailScreen } from "./detail-screen";
 import { HomeScreen } from "./home-screen";
@@ -25,7 +32,6 @@ import { AgentsScreen, HelpGuideScreen, SettingsScreen } from "./misc-screens";
 import { ResultsScreen } from "./results-screen";
 import { ScanningScreen } from "./scanning-screen";
 import { Shell } from "./shell";
-import type { SlopApiResponse } from "@/app/api/slop/route";
 import { SlopResultsScreen, SlopScanScreen, type SlopLevel } from "./slop-panels";
 import { SummaryScreen } from "./summary-screen";
 import { ApiKeyModal } from "./api-key-modal";
@@ -45,47 +51,6 @@ function snapshotToProject(snapshot: ProjectSnapshot, keepNumbered: boolean): Pr
     files: snapshot.files.map((file) => file.path),
     contents,
     source: "local",
-  };
-}
-
-function projectToSnapshot(project: Project): ProjectSnapshot {
-  const entries = Object.entries(project.contents ?? {})
-    .filter(([path]) => /\.(tsx|jsx|ts|js|vue|svelte|css|html)$/i.test(path) || path.endsWith("package.json"))
-    .slice(0, 25);
-  return {
-    repoName: project.name,
-    sourceType: "local",
-    totalFilesScanned: entries.length,
-    files: entries.map(([path, raw]) => {
-      const lines = raw.split(/\r?\n/);
-      return {
-        path,
-        language: "text",
-        lineCount: lines.length,
-        content: lines.map((line, index) => `${index + 1}: ${line}`).join("\n"),
-      };
-    }),
-  };
-}
-
-function slopToFinding(finding: ConfirmedSlopFinding, index: number): Finding {
-  return {
-    id: finding.id || `slop-${index}`,
-    title: finding.category,
-    file: finding.exactLocation.filePath,
-    line: finding.exactLocation.startLine,
-    severity: finding.severity,
-    verdict: "confirmed",
-    why: finding.whyItFeelsAiGenerated,
-    finderNote: finding.evidenceSnippet,
-    checkerNote: finding.preservationConstraint,
-    listNote: finding.evidenceSnippet,
-    fixLabel: finding.category,
-    fixDetail: finding.preservationConstraint,
-    before: finding.evidenceSnippet,
-    after: finding.preservationConstraint,
-    lines: [{ n: finding.exactLocation.startLine, text: finding.evidenceSnippet, flag: true }],
-    applied: false,
   };
 }
 
@@ -109,7 +74,7 @@ export function SecondLook() {
   const [slopSummary, setSlopSummary] = useState("");
   const [slopLevel, setSlopLevel] = useState<SlopLevel>("low");
   const [slopScannedFiles, setSlopScannedFiles] = useState<number | undefined>(undefined);
-  const [slopQuotaRemaining, setSlopQuotaRemaining] = useState<number | undefined>(undefined);
+  const [slopScore, setSlopScore] = useState<number | null>(null);
   const [slopProgress, setSlopProgress] = useState({ message: "Reading files...", scanned: 0, total: 0, live: 0 });
   const slopCancel = useRef(false);
   const modeRef = useRef<ScanMode>("security");
@@ -270,9 +235,13 @@ export function SecondLook() {
     setScanMode(record.mode ?? "security");
     setSlopSummary(
       record.mode === "zero-slop"
-        ? `Confirmed ${record.findings.length} AI slop signal(s) across ${record.files.length} files.`
+        ? record.files.length === 0
+          ? "No CSS files found to check"
+          : `Theme check saved ${record.findings.length} finding${record.findings.length === 1 ? "" : "s"} across ${record.files.length} CSS file${record.files.length === 1 ? "" : "s"}.`
         : "",
     );
+    setSlopScannedFiles(record.mode === "zero-slop" ? record.files.length : undefined);
+    setSlopScore(null);
     setScannedAt(new Date(record.scannedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }));
     setScreen("results");
   }
@@ -306,89 +275,61 @@ export function SecondLook() {
     setScannedAt(new Date(when).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }));
   }
 
-  async function runSlop(snapshot: ProjectSnapshot) {
+  async function runSlop(nextProject: Project) {
     slopCancel.current = false;
-    const nextProject = snapshotToProject(snapshot, true);
-    setProject(nextProject);
+    const cssFiles = cssSourcesFromProject(nextProject);
+    setProject({ ...nextProject, files: cssFiles.map((file) => file.path) });
     setFindings([]);
     setSlopSummary("");
+    setSlopScore(null);
     setScreen("scanning");
-
-    const steps = [
-      "Processing 1 of 3: Preparing file patterns",
-      "Processing 2 of 3: Analyzing component hierarchy",
-      "Processing 3 of 3: Inspecting code craftsmanship",
-    ];
-    for (let s = 0; s < steps.length; s++) {
-      if (slopCancel.current) return;
-      setSlopProgress({
-        message: `${steps[s]}...`,
-        scanned: 0,
-        total: snapshot.files.length,
-        live: 0,
-      });
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-    }
-    if (slopCancel.current) return;
-
     setSlopProgress({
-      message: `Analyzing ${snapshot.files.length} files with Zero AI Slop Agent...`,
-      scanned: snapshot.files.length,
-      total: snapshot.files.length,
+      message: cssFiles.length
+        ? `Checking ${cssFiles.length} CSS file${cssFiles.length === 1 ? "" : "s"}...`
+        : "Looking for CSS files...",
+      scanned: 0,
+      total: cssFiles.length,
       live: 0,
     });
 
-    try {
-      const response = await fetch("/api/slop", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          files: snapshot.files.map((f) => ({ path: f.path, content: f.content })),
-        }),
-      });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    if (slopCancel.current) return;
 
-      if (slopCancel.current) return;
+    const report = auditCssTheme(cssFiles);
+    if (slopCancel.current) return;
 
-      const data = await response.json();
-      if (!response.ok) {
-        setHint(data?.error || "Zero AI Slop scan failed.");
-        setScreen("home");
-        return;
-      }
+    const nextFindings: Finding[] = report.findings.map((finding) => ({
+      id: finding.id,
+      title: finding.title,
+      file: finding.file,
+      line: finding.line,
+      severity: finding.severity,
+      verdict: "confirmed",
+      why: finding.why,
+      finderNote: finding.evidence,
+      checkerNote: finding.fix,
+      listNote: `${finding.file}:${finding.line}`,
+      fixLabel: finding.title,
+      fixDetail: finding.fix,
+      before: finding.evidence,
+      after: finding.fix,
+      lines: [{ n: finding.line, text: finding.evidence, flag: true }],
+      applied: false,
+    }));
 
-      const result = data as SlopApiResponse;
-      const nextFindings: Finding[] = result.findings.map((f, index) => ({
-        id: f.id || `slop-${index}`,
-        title: f.category,
-        file: f.file,
-        line: Number.parseInt(f.sectionOrLine.replace(/\D/g, ""), 10) || 1,
-        severity: f.severity,
-        why: f.reasoning,
-        before: f.sectionOrLine,
-        after: "",
-        finderNote: f.reasoning,
-        skepticNote: "",
-        checkerNote: f.reasoning,
-        listNote: f.sectionOrLine,
-        fixLabel: "Findings only",
-        fixDetail: "No code rewrite generated in Zero AI Slop mode.",
-        lines: [],
-        verdict: "confirmed",
-        applied: false,
-      }));
-
-      setFindings(nextFindings);
-      setSlopSummary(result.summary.overview);
-      setSlopLevel(result.summary.slopLevel);
-      setSlopScannedFiles(result.summary.scannedFiles);
-      setSlopQuotaRemaining(result.quota?.remainingRequests);
-      remember(nextProject, nextFindings, "zero-slop");
-      setScreen("results");
-    } catch (error) {
-      if (slopCancel.current) return;
-      setHint(error instanceof Error ? error.message : "Could not complete Zero AI Slop scan.");
-      setScreen("home");
-    }
+    setFindings(nextFindings);
+    setSlopSummary(report.overview);
+    setSlopLevel(report.slopLevel);
+    setSlopScannedFiles(report.scannedFiles);
+    setSlopScore(report.score);
+    setSlopProgress({
+      message: report.overview,
+      scanned: report.scannedFiles,
+      total: report.scannedFiles,
+      live: nextFindings.length,
+    });
+    remember({ ...nextProject, files: cssFiles.map((file) => file.path) }, nextFindings, "zero-slop");
+    setScreen("results");
   }
 
   async function submitRepo(url: string) {
@@ -412,12 +353,15 @@ export function SecondLook() {
     setScreen("scanning");
 
     try {
-      const snapshot = await CodeIngestionService.ingestGitHubRepo(url);
-      setHint(null);
       if (modeRef.current === "zero-slop") {
-        await runSlop(snapshot);
+        setSlopProgress({ message: "Listing CSS files...", scanned: 0, total: 0, live: 0 });
+        const cssProject = await projectFromCssGitHub(url);
+        setHint(null);
+        await runSlop(cssProject);
         return;
       }
+      const snapshot = await CodeIngestionService.ingestGitHubRepo(url);
+      setHint(null);
       begin(snapshotToProject(snapshot, false));
     } catch (error) {
       setHint(error instanceof Error ? error.message : "Could not read that GitHub repository.");
@@ -428,7 +372,7 @@ export function SecondLook() {
   async function startFromLocal(next: Project) {
     if (modeRef.current === "zero-slop") {
       try {
-        await runSlop(projectToSnapshot(next));
+        await runSlop(next);
       } catch (error) {
         setHint(error instanceof Error ? error.message : "Could not audit that folder.");
         setScreen("home");
@@ -439,6 +383,17 @@ export function SecondLook() {
   }
 
   async function chooseFolder() {
+    if (modeRef.current === "zero-slop") {
+      const picked = await projectFromCssDirectory();
+      if (picked && picked !== "unsupported") {
+        await startFromLocal(picked);
+        return;
+      }
+      if (picked === null) return;
+      setHint("This browser opened the file dialog instead.");
+      inputRef.current?.click();
+      return;
+    }
     const picked = await pickDirectory();
     if (picked && picked !== "unsupported") {
       await startFromLocal(picked);
@@ -451,7 +406,10 @@ export function SecondLook() {
 
   async function onDrop(event: React.DragEvent) {
     event.preventDefault();
-    const dropped = await projectFromDrop(event.dataTransfer);
+    const dropped =
+      modeRef.current === "zero-slop"
+        ? await projectFromCssDrop(event.dataTransfer)
+        : await projectFromDrop(event.dataTransfer);
     if (!dropped) {
       setHint("Drop a project folder, or paste a GitHub repository link.");
       return;
@@ -529,7 +487,13 @@ export function SecondLook() {
         multiple
         onChange={async (event) => {
           const list = event.target.files;
-          if (list && list.length) await startFromLocal(await projectFromFileList(list));
+          if (list && list.length) {
+            const next =
+              modeRef.current === "zero-slop"
+                ? await projectFromCssFileList(list)
+                : await projectFromFileList(list);
+            await startFromLocal(next);
+          }
           event.target.value = "";
         }}
         {...({ webkitdirectory: "", directory: "" } as React.InputHTMLAttributes<HTMLInputElement>)}
@@ -571,7 +535,7 @@ export function SecondLook() {
           summary={slopSummary}
           slopLevel={slopLevel}
           scannedFilesCount={slopScannedFiles}
-          remainingRequests={slopQuotaRemaining}
+          score={slopScore}
           onSubmitRepo={(url) => void submitRepo(url)}
           onChooseFolder={() => void chooseFolder()}
         />

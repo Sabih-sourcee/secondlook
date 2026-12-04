@@ -1,5 +1,5 @@
-import { GoogleGenAI } from "@google/genai";
 import { NextResponse } from "next/server";
+import { callGeminiWithFallback, hasGeminiApiKey } from "@/lib/agents";
 import { FixPromptEngine, type FixPromptFinding, type FixPromptMode, type FixPromptStyle } from "@/src/engine/fixPromptEngine";
 
 export const runtime = "nodejs";
@@ -21,7 +21,7 @@ export async function POST(request: Request) {
       geminiApiKey?: string;
     } = body;
 
-    const apiKey = (typeof geminiApiKey === "string" && geminiApiKey.trim()) || process.env.GEMINI_API_KEY;
+    const userKey = typeof geminiApiKey === "string" ? geminiApiKey.trim() : "";
 
     // Fallback baseline deterministic prompt
     const basePrompt = FixPromptEngine.generate({
@@ -31,7 +31,7 @@ export async function POST(request: Request) {
       findings,
     });
 
-    if (!apiKey || findings.length === 0) {
+    if (findings.length === 0 || (!userKey && !hasGeminiApiKey())) {
       return NextResponse.json({
         prompt: basePrompt.replace(/[\u2014\u2013]/g, "-"),
         generatedBy: "heuristic",
@@ -39,7 +39,6 @@ export async function POST(request: Request) {
     }
 
     try {
-      const ai = new GoogleGenAI({ apiKey });
       const promptInstruction =
         mode === "zero-slop"
           ? `You are SecondLook's senior frontend architect and human craftsmanship auditor.
@@ -68,14 +67,17 @@ Strict instructions:
         )
         .join("\n\n");
 
-      const response = await ai.models.generateContent({
-        model: "gemini-3.5-flash-lite",
-        contents: `Repository: ${repoName}\nMode: ${mode}\nFindings count: ${findings.length}\n\nFindings:\n${findingsData}`,
-        config: {
-          systemInstruction: promptInstruction,
-          temperature: 0.2,
+      const response = await callGeminiWithFallback(
+        {
+          model: "gemini-3.5-flash-lite",
+          contents: `Repository: ${repoName}\nMode: ${mode}\nFindings count: ${findings.length}\n\nFindings:\n${findingsData}`,
+          config: {
+            systemInstruction: promptInstruction,
+            temperature: 0.2,
+          },
         },
-      });
+        userKey ? [{ slot: 1, apiKey: userKey }] : undefined,
+      );
 
       const aiText = response.text?.trim();
       if (aiText) {

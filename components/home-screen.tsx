@@ -14,7 +14,7 @@ const COPY: Record<ScanMode, { heading: string; subtitle: string }> = {
   "zero-slop": {
     heading: "Find AI Slop",
     subtitle:
-      "Spots robotic AI patterns, hollow logic, and filler copy while keeping your original vibe and meaning intact.",
+      "Checks your CSS theme for generic AI styling: purple gradients, default fonts, weak contrast, and missing design tokens.",
   },
 };
 
