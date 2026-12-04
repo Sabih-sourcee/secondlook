@@ -1,358 +1,308 @@
 "use client";
 
-import { ArrowLeft, Check, ChevronDown, ChevronUp, Copy, Download, FileJson, Github, Wand2 } from "lucide-react";
-import { useState } from "react";
+import {
+  ChevronRight,
+  Download,
+  Search,
+  ShieldCheck,
+  Wand2,
+} from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { scoreFor } from "@/lib/data";
+import type { SeverityFilter } from "@/lib/prefs";
 import type { Finding, Project } from "@/lib/types";
-import { FixPromptEngine, type FixPromptFinding, type FixPromptStyle } from "../src/engine/fixPromptEngine";
-import { ClipboardActionAdapter, ContextBundleActionAdapter, GitHubDraftActionAdapter, type ActionResult } from "../src/services/actionAdapter";
-import { card } from "./ui";
+import { SeverityChip, VerdictChip, card, counts } from "./ui";
 
-const SLOP_RESULTS = [
-  {
-    id: "slop-1",
-    title: "Signal #1: Repeated card layout detected",
-    badge: "Layout Slop",
-    proof: "Hero.tsx and Features.tsx duplicate identical 3-column card markup instead of using a shared component.",
-    file: "src/components/Hero.tsx",
-    category: "Repeated Layout",
-    severity: "Medium" as const,
-    note: "Found duplicated card structures across landing sections.",
-  },
-  {
-    id: "slop-2",
-    title: "Signal #2: Generic AI filler copy",
-    badge: "Copy Slop",
-    proof: "Detected overused non-specific adjectives ('seamless', 'cutting-edge', 'revolutionize') in marketing blocks.",
-    file: "src/components/Features.tsx",
-    category: "Generic Copy",
-    severity: "Low" as const,
-    note: "Uses overused, non-specific AI adjectives.",
-  },
-  {
-    id: "slop-3",
-    title: "Signal #3: Redundant wrapper containers",
-    badge: "Wrapper Bloat",
-    proof: "Nested flex/div wrappers add DOM depth without layout or styling purpose.",
-    file: "src/components/Pricing.tsx",
-    category: "DOM Bloat",
-    severity: "Low" as const,
-    note: "Unnecessary nested containers around pricing cards.",
-  },
-];
+const FILTERS = [
+  "All",
+  "Confirmed",
+  "Dismissed",
+  "High",
+  "Medium",
+  "Low",
+] as const;
+type FilterName = (typeof FILTERS)[number];
+
+function filterFromSetting(value: SeverityFilter): FilterName {
+  if (value === "high") return "High";
+  if (value === "medium") return "Medium";
+  if (value === "low") return "Low";
+  return "All";
+}
 
 export function ResultsScreen({
   project,
-  mode,
   findings,
+  durationLabel,
+  defaultFilter,
+  showFalseAlarms,
+  compact,
   onOpen,
   onApplyAll,
   onExport,
   onSummary,
 }: {
   project: Project;
-  mode: "security" | "zero-slop";
   findings: Finding[];
+  durationLabel?: string;
+  defaultFilter: SeverityFilter;
+  showFalseAlarms: boolean;
+  compact: boolean;
   onOpen: (id: string) => void;
   onApplyAll: () => void;
   onExport: () => void;
   onSummary: () => void;
 }) {
-  const confirmed = findings.filter((f) => f.verdict === "confirmed");
-  const dismissed = findings.filter((f) => f.verdict === "dismissed");
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  const [promptStyle, setPromptStyle] = useState<FixPromptStyle>("concise");
-  const [copied, setCopied] = useState(false);
-  const [actionStatus, setActionStatus] = useState<ActionResult | null>(null);
+  const [filter, setFilter] = useState<FilterName>(filterFromSetting(defaultFilter));
+  const [query, setQuery] = useState("");
+  useEffect(() => {
+    setFilter(filterFromSetting(defaultFilter));
+  }, [defaultFilter]);
+  const { confirmed, dismissed, applied } = counts(findings);
+  const rawScore =
+    confirmed.length === 0 ? 100 : scoreFor(applied.length, confirmed.length);
+  const score = Number.isFinite(rawScore) ? rawScore : 100;
+  const ready = confirmed.filter((f) => !f.applied).length;
 
-  const toggle = (id: string) => setExpanded((prev) => ({ ...prev, [id]: !prev[id] }));
-
-  const promptFindings: FixPromptFinding[] =
-    mode === "security"
-      ? confirmed.map((f) => ({
-          filePath: f.file,
-          startLine: f.line,
-          category: f.title,
-          evidenceSnippet: f.before.split("\n")[0] ?? f.title,
-          reason: f.checkerNote,
-        }))
-      : SLOP_RESULTS.map((s) => ({
-          filePath: s.file,
-          startLine: 1,
-          category: s.category,
-          evidenceSnippet: s.note,
-          reason: s.proof,
-        }));
-
-  const handlePromptToFix = async () => {
-    const prompt = FixPromptEngine.generate({
-      repoName: project.name,
-      mode,
-      style: promptStyle,
-      findings: promptFindings,
+  const rows = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return findings.filter((f) => {
+      if (!showFalseAlarms && f.verdict === "dismissed") return false;
+      if (filter === "Confirmed" && f.verdict !== "confirmed") return false;
+      if (filter === "Dismissed" && f.verdict !== "dismissed") return false;
+      if (filter === "High" && f.severity !== "high") return false;
+      if (filter === "Medium" && f.severity !== "medium") return false;
+      if (filter === "Low" && f.severity !== "low") return false;
+      if (!q) return true;
+      return `${f.title} ${f.file} ${f.line}`.toLowerCase().includes(q);
     });
-    const res = await new ClipboardActionAdapter(prompt).execute();
-    setActionStatus(res);
-    if (res.state === "applied") {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    }
-  };
+  }, [filter, findings, query, showFalseAlarms]);
 
-  const handleExportBundle = async () => {
-    const res = await new ContextBundleActionAdapter(project.name, promptFindings, "json").execute();
-    setActionStatus(res);
-  };
-
-  const handleGitHubDraft = async () => {
-    const res = await new GitHubDraftActionAdapter(project.name, promptFindings).execute();
-    setActionStatus(res);
-  };
-
-  const totalFindings = mode === "security" ? confirmed.length : SLOP_RESULTS.length;
-  const verdictLabel =
-    totalFindings === 0 ? "Clean" : confirmed.some((f) => f.severity === "high") && mode === "security" ? "Needs Attention" : "Needs Attention";
+  const r = 52;
+  const c = 2 * Math.PI * r;
+  const offset = c * (1 - score / 100);
 
   return (
-    <div className="flex flex-col gap-6 py-8">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="flex flex-col gap-8 py-6">
+      <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
         <div>
-          <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-[rgba(24,24,27,0.55)] dark:text-zinc-500">
-            VERIFICATION COMPLETE / JUST NOW
+          <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[rgb(var(--fg)/0.55)]">
+            Verification complete <span className="px-1">/</span>{" "}
+            {durationLabel ??
+              (project.source === "demo" ? "2m 14s" : "just now")}
           </p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#18181B] dark:text-zinc-100 sm:text-3xl">
+          <h1 className="mt-1 text-[32px] font-semibold leading-10 tracking-[-0.02em]">
             Scan complete: {project.name}
           </h1>
         </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={onSummary}
-            className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium text-[rgba(24,24,27,0.7)] transition hover:bg-black/5 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            className="rounded-full px-4 py-2.5 text-sm font-medium text-[rgb(var(--fg)/0.62)] hover:text-[rgb(var(--fg))]"
           >
-            <ArrowLeft className="h-3.5 w-3.5" />
             Summary
-          </button>
-          <select
-            value={promptStyle}
-            onChange={(e) => setPromptStyle(e.target.value as FixPromptStyle)}
-            aria-label="Prompt style"
-            className="rounded-full border border-[rgba(24,24,27,0.12)] bg-white px-3 py-2 text-xs font-medium text-[#18181B] outline-none dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
-          >
-            <option value="concise">Concise Coding Prompt</option>
-            <option value="checklist">Step by Step Checklist Prompt</option>
-          </select>
-          <button
-            type="button"
-            onClick={handleExportBundle}
-            className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(24,24,27,0.12)] bg-white px-3.5 py-2 text-xs font-medium text-[#18181B] shadow-xs transition hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
-          >
-            <FileJson className="h-3.5 w-3.5" />
-            Bundle
-          </button>
-          <button
-            type="button"
-            onClick={handleGitHubDraft}
-            className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(24,24,27,0.12)] bg-white px-3.5 py-2 text-xs font-medium text-[#18181B] shadow-xs transition hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
-          >
-            <Github className="h-3.5 w-3.5" />
-            Issue Draft
           </button>
           <button
             type="button"
             onClick={onExport}
-            className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(24,24,27,0.12)] bg-white px-3.5 py-2 text-xs font-medium text-[#18181B] shadow-xs transition hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
+            className="inline-flex items-center gap-2 rounded-full border border-[rgb(var(--fg)/0.08)] bg-[var(--surface)] px-5 py-2.5 text-sm font-medium shadow-[0_4px_14px_-8px_rgb(var(--fg)/0.14)]"
           >
-            <Download className="h-3.5 w-3.5" />
-            Export
+            <Download className="h-4 w-4" />
+            Export report
           </button>
           <button
             type="button"
-            onClick={handlePromptToFix}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#18181B] px-4 py-2 text-xs font-medium text-[#F7F5FB] transition hover:opacity-90 dark:bg-zinc-100 dark:text-zinc-950"
+            onClick={onApplyAll}
+            className="inline-flex items-center gap-2 rounded-full bg-[var(--fill)] px-5 py-2.5 text-sm font-medium text-[var(--on-fill)]"
           >
-            <Wand2 className="h-3.5 w-3.5" />
-            Prompt to Fix
-            {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5 opacity-75" />}
+            <Wand2 className="h-4 w-4" />
+            Apply all fixes
           </button>
         </div>
       </div>
 
-      {actionStatus && (
-        <div className="rounded-xl border border-[rgba(24,24,27,0.1)] bg-white px-4 py-2.5 text-xs text-[#18181B] dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200">
-          <span className="font-semibold uppercase">[{actionStatus.state}]</span> {actionStatus.message}
-        </div>
-      )}
-
-      {/* Top Summary Strip */}
-      <div className={`${card} flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 dark:border-zinc-800 dark:bg-zinc-900`}>
-        <div className="flex items-center gap-4 text-sm">
-          <span className="font-semibold text-[#18181B] dark:text-zinc-100">
-            {project.files.length} <span className="font-normal text-[rgba(24,24,27,0.65)] dark:text-zinc-400">Files Scanned</span>
-          </span>
-          <span className="h-4 w-px bg-[rgba(24,24,27,0.12)] dark:bg-zinc-800" />
-          <span className="font-semibold text-[#18181B] dark:text-zinc-100">
-            {totalFindings} <span className="font-normal text-[rgba(24,24,27,0.65)] dark:text-zinc-400">Total Findings</span>
-          </span>
-        </div>
-
-        <span
-          className={`rounded-full px-3.5 py-1 text-xs font-semibold ${
-            totalFindings === 0
-              ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300"
-              : "bg-[#F2836B] text-white"
-          }`}
+      <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-12">
+        <div
+          className={`${card} flex flex-col items-center gap-6 p-6 sm:flex-row lg:col-span-8`}
         >
-          {verdictLabel}
-        </span>
+          <div className="relative h-32 w-32 shrink-0">
+            <svg className="h-full w-full -rotate-90" viewBox="0 0 120 120">
+              <circle
+                cx="60"
+                cy="60"
+                r={r}
+                fill="none"
+                stroke="rgb(var(--fg)/0.08)"
+                strokeWidth="10"
+              />
+              <circle
+                cx="60"
+                cy="60"
+                r={r}
+                fill="none"
+                stroke="#F2836B"
+                strokeWidth="10"
+                strokeLinecap="round"
+                strokeDasharray={c}
+                strokeDashoffset={offset}
+              />
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-2xl font-semibold tabular-nums">
+                {score}
+                <span className="text-[13px] font-normal text-[rgb(var(--fg)/0.55)]">
+                  /100
+                </span>
+              </span>
+              <span className="text-[11px] font-medium text-[#F2836B]">
+                Safer
+              </span>
+            </div>
+          </div>
+          <div className="flex flex-1 flex-col gap-4">
+            <div>
+              <p className="text-xs font-medium text-[rgb(var(--fg)/0.55)]">
+                Posture summary
+              </p>
+              <p className="mt-1 text-base font-semibold text-[rgb(var(--fg))]">
+                {confirmed.length} real issues found, {dismissed.length} false
+                alarms dismissed, {project.files.length} files checked
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <span className="inline-flex items-center gap-2 rounded-lg bg-[#F2836B]/[0.14] px-3 py-2 text-xs font-medium text-[#18181B]">
+                <span className="h-2 w-2 rounded-full bg-[#F2836B]" />
+                {confirmed.length} Confirmed
+              </span>
+              <span className="inline-flex items-center gap-2 rounded-lg bg-[rgb(var(--fg)/0.05)] px-3 py-2 text-xs font-medium text-[rgb(var(--fg)/0.62)]">
+                <span className="h-2 w-2 rounded-full bg-[rgb(var(--fg)/0.35)]" />
+                {dismissed.length} Dismissed
+              </span>
+              <span className="inline-flex items-center gap-2 rounded-lg bg-[rgb(var(--fg)/0.05)] px-3 py-2 text-xs font-medium">
+                <ShieldCheck className="h-4 w-4 text-[rgb(var(--fg))]" />
+                {ready} fixes ready
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div
+          className={`${card} flex flex-col justify-between gap-4 p-6 lg:col-span-4`}
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-[rgb(var(--fg)/0.55)]">
+              Agent triage
+            </span>
+            <span className="rounded-full bg-[rgb(var(--fg)/0.06)] px-2.5 py-1 text-[11px] font-medium text-[rgb(var(--fg)/0.62)]">
+              Verified
+            </span>
+          </div>
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--fill)] text-[11px] font-medium text-[var(--on-fill)]">
+                  F
+                </span>
+                <span className="text-sm">Finder</span>
+              </div>
+              <span className="text-[13px] text-[rgb(var(--fg)/0.55)]">
+                {findings.length} candidates flagged
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#F2836B] text-[11px] font-medium text-[#18181B]">
+                  C
+                </span>
+                <span className="text-sm">Checker</span>
+              </div>
+              <span className="text-[13px] text-[rgb(var(--fg)/0.55)]">
+                {dismissed.length} false alarms filtered
+              </span>
+            </div>
+          </div>
+        </div>
       </div>
 
-      {/* Main Content Grid */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Center Panel: Reasoning & Mode Outcome */}
-        <section className="lg:col-span-8">
-          {mode === "security" ? (
-            <>
-              <div className="mb-3">
-                <h2 className="text-base font-semibold text-[#18181B] dark:text-zinc-100">
-                  Security Audit: Red vs Blue Final Verdict Summary
-                </h2>
-                <p className="text-xs text-[rgba(24,24,27,0.6)] dark:text-zinc-400">
-                  {confirmed.length} Claims Verified • {dismissed.length} False Positives Rejected
-                </p>
+      <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
+        <div className="flex flex-wrap gap-2">
+          {FILTERS.map((item) => (
+            <button
+              key={item}
+              type="button"
+              onClick={() => setFilter(item)}
+              className={`rounded-full px-4 py-2 text-xs font-medium transition ${
+                filter === item
+                  ? "bg-[var(--fill)] text-[var(--on-fill)]"
+                  : "border border-[rgb(var(--fg)/0.08)] bg-[var(--surface)] text-[rgb(var(--fg)/0.62)]"
+              }`}
+            >
+              {item}
+            </button>
+          ))}
+        </div>
+        <div className="relative w-full md:w-72">
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[rgb(var(--fg)/0.55)]" />
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search findings or files..."
+            className="w-full rounded-full border border-[rgb(var(--fg)/0.08)] bg-[var(--surface)] py-2 pl-10 pr-4 text-sm outline-none focus:border-[rgb(var(--fg))]"
+          />
+        </div>
+      </div>
+
+      <div className={`${card} flex flex-col p-2`}>
+        {rows.length === 0 && (
+          <p className="px-4 py-8 text-sm text-[rgb(var(--fg)/0.55)]">
+            {!showFalseAlarms && filter === "Dismissed"
+              ? "False alarms are hidden. Turn them on in Settings."
+              : "No findings match that filter."}
+          </p>
+        )}
+        {!showFalseAlarms && dismissed.length > 0 && (
+          <p className="px-4 pb-2 text-xs text-[rgb(var(--fg)/0.55)]">
+            {dismissed.length} false alarms hidden by Settings.
+          </p>
+        )}
+        {rows.map((finding) => (
+          <button
+            key={finding.id}
+            type="button"
+            onClick={() => onOpen(finding.id)}
+            className={`flex w-full flex-col gap-2 rounded-2xl px-4 text-left transition hover:bg-[rgb(var(--fg)/0.03)] ${compact ? "py-2" : "py-4"}`}
+          >
+            <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex min-w-0 flex-1 items-center gap-3">
+                <SeverityChip severity={finding.severity} />
+                <span className="truncate text-base font-semibold text-[rgb(var(--fg))]">
+                  {finding.title}
+                </span>
+                <span className="hidden truncate text-[13px] text-[rgb(var(--fg)/0.55)] md:inline">
+                  {finding.file}:{finding.line}
+                </span>
               </div>
-
-              <div className="space-y-3">
-                {findings.map((item, idx) => {
-                  const isOpen = expanded[item.id] ?? idx === 0;
-                  const isVerified = item.verdict === "confirmed";
-                  return (
-                    <div
-                      key={item.id}
-                      className={`${card} overflow-hidden dark:border-zinc-800 dark:bg-zinc-900`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => toggle(item.id)}
-                        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
-                      >
-                        <span className="text-sm font-semibold text-[#18181B] dark:text-zinc-100">
-                          Claim #{idx + 1}: {item.title}
-                        </span>
-                        <span className="flex items-center gap-2">
-                          <span
-                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                              isVerified
-                                ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300"
-                                : "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400"
-                            }`}
-                          >
-                            {isVerified ? "Verified" : "Rejected"}
-                          </span>
-                          {isOpen ? <ChevronUp className="h-4 w-4 text-zinc-400" /> : <ChevronDown className="h-4 w-4 text-zinc-400" />}
-                        </span>
-                      </button>
-
-                      {isOpen && (
-                        <div className="border-t border-[rgba(24,24,27,0.06)] bg-[rgba(24,24,27,0.02)] px-4 py-2.5 text-xs dark:border-zinc-800 dark:bg-zinc-950/50">
-                          <span className="mr-3 font-medium text-[rgba(24,24,27,0.55)] dark:text-zinc-500">Proof</span>
-                          <span className="text-[rgba(24,24,27,0.8)] dark:text-zinc-300">{item.checkerNote}</span>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
+              <div className="flex items-center gap-2">
+                <VerdictChip
+                  verdict={finding.verdict}
+                  long={finding.verdict === "dismissed"}
+                />
+                {finding.verdict === "confirmed" && (
+                  <span className="rounded-full bg-[rgb(var(--fg)/0.06)] px-2.5 py-1 text-[11px] font-medium text-[rgb(var(--fg)/0.62)]">
+                    {finding.applied ? "Applied" : "Fix ready"}
+                  </span>
+                )}
+                <ChevronRight className="h-5 w-5 text-[rgb(var(--fg)/0.55)]" />
               </div>
-            </>
-          ) : (
-            <>
-              <div className="mb-3">
-                <h2 className="text-base font-semibold text-[#18181B] dark:text-zinc-100">
-                  Zero AI Slop: Single Agent Summary
-                </h2>
-                <p className="text-xs text-[rgba(24,24,27,0.6)] dark:text-zinc-400">
-                  Detected {SLOP_RESULTS.length} repetitive AI patterns, filler copy, and layout slop signals across {project.files.length} files.
-                </p>
-              </div>
-
-              <div className="space-y-3">
-                {SLOP_RESULTS.map((item, idx) => {
-                  const isOpen = expanded[item.id] ?? idx === 0;
-                  return (
-                    <div key={item.id} className={`${card} overflow-hidden dark:border-zinc-800 dark:bg-zinc-900`}>
-                      <button
-                        type="button"
-                        onClick={() => toggle(item.id)}
-                        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
-                      >
-                        <span className="text-sm font-semibold text-[#18181B] dark:text-zinc-100">{item.title}</span>
-                        <span className="flex items-center gap-2">
-                          <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
-                            {item.badge}
-                          </span>
-                          {isOpen ? <ChevronUp className="h-4 w-4 text-zinc-400" /> : <ChevronDown className="h-4 w-4 text-zinc-400" />}
-                        </span>
-                      </button>
-
-                      {isOpen && (
-                        <div className="border-t border-[rgba(24,24,27,0.06)] bg-[rgba(24,24,27,0.02)] px-4 py-2.5 text-xs dark:border-zinc-800 dark:bg-zinc-950/50">
-                          <span className="mr-3 font-medium text-[rgba(24,24,27,0.55)] dark:text-zinc-500">Signal</span>
-                          <span className="text-[rgba(24,24,27,0.8)] dark:text-zinc-300">{item.proof}</span>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </>
-          )}
-        </section>
-
-        {/* Right Panel: Findings Only (No Code Fix) */}
-        <aside className="lg:col-span-4">
-          <h2 className="mb-3 text-base font-semibold text-[#18181B] dark:text-zinc-100">Findings</h2>
-          <div className="space-y-3">
-            {mode === "security"
-              ? confirmed.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => onOpen(item.id)}
-                    className={`${card} w-full p-4 text-left transition hover:shadow-md dark:border-zinc-800 dark:bg-zinc-900`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="text-sm font-semibold text-[#18181B] dark:text-zinc-100">{item.file}</span>
-                      <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-semibold capitalize text-rose-700 dark:bg-rose-500/20 dark:text-rose-300">
-                        {item.severity}
-                      </span>
-                    </div>
-                    <span className="mt-1.5 inline-block rounded-md bg-[rgba(24,24,27,0.06)] px-2 py-0.5 text-[11px] font-medium text-[rgba(24,24,27,0.7)] dark:bg-zinc-800 dark:text-zinc-300">
-                      {item.title}
-                    </span>
-                    <p className="mt-2 text-xs leading-relaxed text-[rgba(24,24,27,0.68)] dark:text-zinc-400">
-                      {item.listNote}
-                    </p>
-                  </button>
-                ))
-              : SLOP_RESULTS.map((item) => (
-                  <div key={item.id} className={`${card} p-4 dark:border-zinc-800 dark:bg-zinc-900`}>
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="text-sm font-semibold text-[#18181B] dark:text-zinc-100">{item.file}</span>
-                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
-                        {item.severity}
-                      </span>
-                    </div>
-                    <span className="mt-1.5 inline-block rounded-md bg-[rgba(24,24,27,0.06)] px-2 py-0.5 text-[11px] font-medium text-[rgba(24,24,27,0.7)] dark:bg-zinc-800 dark:text-zinc-300">
-                      {item.category}
-                    </span>
-                    <p className="mt-2 text-xs leading-relaxed text-[rgba(24,24,27,0.68)] dark:text-zinc-400">
-                      {item.note}
-                    </p>
-                  </div>
-                ))}
-          </div>
-        </aside>
+            </div>
+            {finding.spotlight && (
+              <p className="text-[13px] text-[rgb(var(--fg)/0.55)] sm:pl-[4.5rem]">
+                False alarm. {finding.checkerNote}
+              </p>
+            )}
+          </button>
+        ))}
       </div>
     </div>
   );

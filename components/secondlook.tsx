@@ -1,12 +1,23 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { cloneFindings, demoProject, reportMarkdown } from "@/lib/data";
 import { pickDirectory, projectFromDrop, projectFromFileList } from "@/lib/files";
+import { buildPatchedZip } from "@/lib/patcher";
+import {
+  applyTheme,
+  DEFAULT_SETTINGS,
+  loadHistory,
+  loadSettings,
+  saveHistory,
+  saveSettings,
+  type ScanRecord,
+  type Settings,
+} from "@/lib/prefs";
 import type { Finding, Project, Screen } from "@/lib/types";
 import { DetailScreen } from "./detail-screen";
 import { HomeScreen } from "./home-screen";
-import { AboutScreen, AgentsScreen, HistoryScreen, SettingsScreen } from "./misc-screens";
+import { AgentsScreen, SettingsScreen } from "./misc-screens";
 import { ResultsScreen } from "./results-screen";
 import { ScanningScreen } from "./scanning-screen";
 import { Shell } from "./shell";
@@ -14,34 +25,137 @@ import { SummaryScreen } from "./summary-screen";
 
 export function SecondLook() {
   const inputRef = useRef<HTMLInputElement>(null);
+  const projectRef = useRef<Project | null>(null);
+  const findingsRef = useRef<Finding[]>([]);
+  const [ready, setReady] = useState(false);
   const [screen, setScreen] = useState<Screen>("home");
-  const [scanMode, setScanMode] = useState<"security" | "zero-slop">("security");
   const [project, setProject] = useState<Project | null>(null);
   const [findings, setFindings] = useState<Finding[]>(() => cloneFindings());
   const [selectedId, setSelectedId] = useState<string>("sql");
   const [hint, setHint] = useState<string | null>(null);
-  const [scannedAt, setScannedAt] = useState("1:42 PM");
+  const [scannedAt, setScannedAt] = useState("");
+  const [durationLabel, setDurationLabel] = useState<string | undefined>(undefined);
   const [toast, setToast] = useState<string | null>(null);
+  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  const [history, setHistory] = useState<ScanRecord[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const stored = loadSettings();
+    setSettings(stored);
+    setHistory(loadHistory());
+    applyTheme(stored.theme);
+    setReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    saveSettings(settings);
+    applyTheme(settings.theme);
+  }, [settings, ready]);
+
+  useEffect(() => {
+    if (!ready) return;
+    saveHistory(history);
+  }, [history, ready]);
+
+  useEffect(() => {
+    if (settings.theme !== "system") return;
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = () => applyTheme("system");
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, [settings.theme]);
+
+  projectRef.current = project;
+  findingsRef.current = findings;
 
   const flash = (message: string) => {
     setToast(message);
     window.setTimeout(() => setToast(null), 2200);
   };
 
+  const commitFindings = (id: string | null, next: Finding[]) => {
+    if (!id) return;
+    setHistory((current) => current.map((item) => (item.id === id ? { ...item, findings: next } : item)));
+  };
+
   const begin = (next: Project) => {
     const files = next.files.length ? next.files : ["(no source files)"];
-    setProject({ ...next, files });
-    setFindings(cloneFindings());
-    setSelectedId("sql");
+    setProject({ ...next, files, contents: next.contents });
+    if (next.source === "demo") {
+      setFindings(cloneFindings());
+      setSelectedId("sql");
+      setDurationLabel("2m 14s");
+    } else {
+      setFindings([]);
+      setSelectedId("");
+      setDurationLabel(undefined);
+    }
     setHint(null);
+    setActiveId(null);
     setScreen("scanning");
   };
 
-  const finishScan = useCallback(() => {
-    const time = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-    setScannedAt(time);
+  const finishScan = useCallback((liveFindings?: Finding[], durationMs?: number) => {
+    const currentProject = projectRef.current;
+    const sourceFindings = liveFindings ?? findingsRef.current;
+    const nextFindings = sourceFindings.map((finding) => ({
+      ...finding,
+      lines: (finding.lines ?? []).map((line) => ({ ...line })),
+    }));
+    const when = new Date().toISOString();
+    setScannedAt(new Date(when).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }));
+    setFindings(nextFindings);
+    setSelectedId(nextFindings[0]?.id ?? "");
+    if (typeof durationMs === "number" && durationMs > 0) {
+      const secs = Math.max(1, Math.round(durationMs / 1000));
+      setDurationLabel(`${secs}s`);
+    }
+    if (currentProject) {
+      const record: ScanRecord = {
+        id: crypto.randomUUID(),
+        name: currentProject.name,
+        path: currentProject.path,
+        scannedAt: when,
+        files: currentProject.files,
+        source: currentProject.source,
+        capped: currentProject.capped,
+        findings: nextFindings,
+      };
+      setHistory((current) => [record, ...current]);
+      setActiveId(record.id);
+    }
     setScreen("results");
   }, []);
+
+  function openScan(id: string) {
+    const record = history.find((item) => item.id === id);
+    if (!record) return;
+    setProject({
+      name: record.name,
+      path: record.path,
+      files: record.files,
+      source: record.source,
+      capped: record.capped,
+    });
+    setFindings(record.findings.map((finding) => ({ ...finding, lines: (finding.lines ?? []).map((line) => ({ ...line })) })));
+    setSelectedId(record.findings[0]?.id ?? "");
+    setActiveId(record.id);
+    setScannedAt(new Date(record.scannedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }));
+    setScreen("results");
+  }
+
+  function deleteScan(id: string) {
+    setHistory((current) => current.filter((item) => item.id !== id));
+    if (activeId === id) setActiveId(null);
+  }
+
+  function clearHistory() {
+    setHistory([]);
+    setActiveId(null);
+    flash("History cleared");
+  }
 
   async function chooseFolder() {
     const picked = await pickDirectory();
@@ -83,72 +197,78 @@ export function SecondLook() {
     flash("Report downloaded");
   }
 
+  async function applyAndDownloadZip(goToSummary = false) {
+    if (!project) return;
+    const updated = findings.map((finding) => (finding.verdict === "confirmed" ? { ...finding, applied: true } : finding));
+    setFindings(updated);
+    commitFindings(activeId, updated);
+    if (goToSummary) setScreen("summary");
+
+    const confirmedCount = updated.filter((finding) => finding.verdict === "confirmed").length;
+    if (!confirmedCount) {
+      flash("No confirmed issues to patch");
+      return;
+    }
+
+    try {
+      const { blob, patchedCount } = await buildPatchedZip(project, updated);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${project.name}-patched.zip`;
+      link.click();
+      URL.revokeObjectURL(url);
+      flash(
+        patchedCount > 0
+          ? `Downloaded ${project.name}-patched.zip (${patchedCount} patched)`
+          : `Downloaded ${project.name}-patched.zip`,
+      );
+    } catch {
+      flash("Patches marked applied, but zip export failed.");
+    }
+  }
+
   const selected = findings.find((finding) => finding.id === selectedId) ?? findings[0];
 
   return (
     <Shell
       screen={screen}
-      onNavigate={(next) => {
-        if ((next === "results" || next === "summary" || next === "detail") && !project) {
-          setScreen("home");
-          return;
-        }
-        setScreen(next);
-      }}
-      footer={
-        screen === "summary" ? (
-          <p>Agents run on Google Cloud Vertex AI with Gemini.</p>
-        ) : undefined
-      }
+      history={history}
+      activeId={activeId}
+      onNavigate={setScreen}
+      onOpenScan={openScan}
+      onDeleteScan={deleteScan}
+      onClearHistory={clearHistory}
+      footer={screen === "summary" ? <p>Agents run on Google Cloud Vertex AI with Gemini.</p> : undefined}
     >
       <input
         ref={inputRef}
         type="file"
         className="hidden"
         multiple
-        onChange={(event) => {
+        onChange={async (event) => {
           const list = event.target.files;
-          if (list && list.length) begin(projectFromFileList(list));
+          if (list && list.length) begin(await projectFromFileList(list));
           event.target.value = "";
         }}
         {...({ webkitdirectory: "", directory: "" } as React.InputHTMLAttributes<HTMLInputElement>)}
       />
 
-      {screen === "home" && (
-        <HomeScreen
-          mode={scanMode}
-          onModeChange={setScanMode}
-          onChoose={chooseFolder}
-          onDemo={(name, path) => begin(demoProject(name, path))}
-          onDrop={onDrop}
-          hint={hint}
-        />
-      )}
-      {screen === "scanning" && project && (
-        <ScanningScreen
-          project={project}
-          mode={scanMode}
-          onStop={() => setScreen("home")}
-          onDone={finishScan}
-          onSubmitNew={(value) => {
-            const name = value.split("/").filter(Boolean).pop() || "custom-target";
-            begin(demoProject(name, value));
-          }}
-        />
-      )}
+      {screen === "home" && <HomeScreen onChoose={chooseFolder} onDemo={() => begin(demoProject())} onDrop={onDrop} hint={hint} />}
+      {screen === "scanning" && project && <ScanningScreen project={project} onStop={() => setScreen("home")} onDone={finishScan} />}
       {screen === "results" && project && (
         <ResultsScreen
           project={project}
-          mode={scanMode}
           findings={findings}
+          durationLabel={durationLabel}
+          defaultFilter={settings.severityFilter}
+          showFalseAlarms={settings.showFalseAlarms}
+          compact={settings.density === "compact"}
           onOpen={(id) => {
             setSelectedId(id);
             setScreen("detail");
           }}
-          onApplyAll={() => {
-            setFindings((current) => current.map((finding) => (finding.verdict === "confirmed" ? { ...finding, applied: true } : finding)));
-            setScreen("summary");
-          }}
+          onApplyAll={() => void applyAndDownloadZip(true)}
           onExport={download}
           onSummary={() => setScreen("summary")}
         />
@@ -158,7 +278,9 @@ export function SecondLook() {
           finding={selected}
           onBack={() => setScreen("results")}
           onApply={() => {
-            setFindings((current) => current.map((finding) => (finding.id === selected.id ? { ...finding, applied: true } : finding)));
+            const next = findings.map((finding) => (finding.id === selected.id ? { ...finding, applied: true } : finding));
+            setFindings(next);
+            commitFindings(activeId, next);
             flash("Patch marked as applied");
           }}
           onCopy={async () => {
@@ -170,11 +292,11 @@ export function SecondLook() {
             }
           }}
           onDismiss={() => {
-            setFindings((current) =>
-              current.map((finding) =>
-                finding.id === selected.id ? { ...finding, verdict: "dismissed", applied: false } : finding,
-              ),
+            const next = findings.map((finding) =>
+              finding.id === selected.id ? { ...finding, verdict: "dismissed" as const, applied: false } : finding,
             );
+            setFindings(next);
+            commitFindings(activeId, next);
             flash("Marked as a false alarm");
           }}
         />
@@ -184,26 +306,19 @@ export function SecondLook() {
           project={project}
           findings={findings}
           scannedAt={scannedAt}
+          showFalseAlarms={settings.showFalseAlarms}
           onScanAgain={() => setScreen("home")}
           onDownload={download}
-          onApplyAll={() =>
-            setFindings((current) => current.map((finding) => (finding.verdict === "confirmed" ? { ...finding, applied: true } : finding)))
-          }
-        />
-      )}
-      {screen === "history" && (
-        <HistoryScreen
-          project={project}
-          onOpenDemo={(name, path) => begin(demoProject(name, path))}
-          onResults={() => setScreen(project ? "results" : "home")}
+          onApplyAll={() => void applyAndDownloadZip(false)}
         />
       )}
       {screen === "agents" && <AgentsScreen />}
-      {screen === "about" && <AboutScreen onBack={() => setScreen("home")} />}
-      {screen === "settings" && <SettingsScreen />}
+      {screen === "settings" && (
+        <SettingsScreen settings={settings} historyCount={history.length} onChange={setSettings} onClearHistory={clearHistory} />
+      )}
 
       {toast && (
-        <div className="fixed bottom-20 right-4 z-50 rounded-full bg-[#18181B] px-4 py-2 text-sm font-medium text-[#F7F5FB] md:bottom-6">
+        <div className="fixed bottom-6 right-4 z-50 rounded-full bg-[var(--fill)] px-4 py-2 text-sm font-medium text-[var(--on-fill)]">
           {toast}
         </div>
       )}

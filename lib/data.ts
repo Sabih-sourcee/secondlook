@@ -1,10 +1,16 @@
 import type { DebateMessage, Finding, TreeNode } from "./types";
 
 const loginLines = [
-  { n: 36, text: "export async function loginHandler(req: Request, res: Response) {" },
+  {
+    n: 36,
+    text: "export async function loginHandler(req: Request, res: Response) {",
+  },
   { n: 37, text: "  const { email, password } = req.body;" },
   { n: 38, text: "  if (!email || !password) {" },
-  { n: 39, text: "    return res.status(400).json({ error: 'Missing credentials' });" },
+  {
+    n: 39,
+    text: "    return res.status(400).json({ error: 'Missing credentials' });",
+  },
   { n: 40, text: "  }" },
   { n: 41, text: "" },
   {
@@ -13,8 +19,14 @@ const loginLines = [
     flag: true,
   },
   { n: 43, text: "  const user = result.rows[0];" },
-  { n: 44, text: "  if (!user || !(await verifyPassword(password, user.passwordHash))) {" },
-  { n: 45, text: "    return res.status(401).json({ error: 'Invalid credentials' });" },
+  {
+    n: 44,
+    text: "  if (!user || !(await verifyPassword(password, user.passwordHash))) {",
+  },
+  {
+    n: 45,
+    text: "    return res.status(401).json({ error: 'Invalid credentials' });",
+  },
   { n: 46, text: "  }" },
   { n: 47, text: "" },
   { n: 48, text: "  const token = signSessionToken(user.id);" },
@@ -32,12 +44,16 @@ export const INITIAL_FINDINGS: Finding[] = [
     verdict: "confirmed",
     why: "The email typed by a user is pasted directly into the database query. Someone could change the query and read other users' data. Use parameter binding instead.",
     finderNote: "Flagged line 42: user input concatenated into database query.",
-    checkerNote: "Confirmed: request body email is passed without parameter binding.",
-    listNote: "Parameterize the login query in src/api/login.ts:42 with a bound placeholder.",
+    checkerNote:
+      "Confirmed: request body email is passed without parameter binding.",
+    listNote:
+      "Parameterize the login query in src/api/login.ts:42 with a bound placeholder.",
     fixLabel: "SQL injection in login.ts",
     fixDetail: "Parameterized query applied",
-    before: "const result = await db.query(`SELECT * FROM users WHERE email = '${email}'`);",
-    after: "const result = await db.query('SELECT * FROM users WHERE email = $1', [email]);",
+    before:
+      "const result = await db.query(`SELECT * FROM users WHERE email = '${email}'`);",
+    after:
+      "const result = await db.query('SELECT * FROM users WHERE email = $1', [email]);",
     lines: loginLines,
     applied: false,
   },
@@ -50,7 +66,8 @@ export const INITIAL_FINDINGS: Finding[] = [
     verdict: "confirmed",
     why: "A secret-looking key is written into source. Anyone who can read the repository can copy it. Load it from the environment at runtime instead.",
     finderNote: "Flagged line 14: a secret key literal is committed in source.",
-    checkerNote: "Confirmed. sk_test_REPLACE_ME is assigned in code, not read from the environment.",
+    checkerNote:
+      "Confirmed. sk_test_REPLACE_ME is assigned in code, not read from the environment.",
     listNote: "Move the service key in src/config/stripe.ts:14 to process.env.",
     fixLabel: "Exposed API key in stripe.ts",
     fixDetail: "Read from process.env",
@@ -61,7 +78,11 @@ export const INITIAL_FINDINGS: Finding[] = [
       { n: 11, text: "" },
       { n: 12, text: "/** Server-only billing client. */" },
       { n: 13, text: "" },
-      { n: 14, text: 'export const stripeSecret = "sk_test_REPLACE_ME";', flag: true },
+      {
+        n: 14,
+        text: 'export const stripeSecret = "sk_test_REPLACE_ME";',
+        flag: true,
+      },
       { n: 15, text: "" },
       { n: 16, text: "export function createBillingClient() {" },
       { n: 17, text: "  return new Stripe(stripeSecret ?? '');" },
@@ -78,11 +99,14 @@ export const INITIAL_FINDINGS: Finding[] = [
     verdict: "confirmed",
     why: "This handler returns the user list without checking who is calling. A session check should run first and answer 401 when nobody is signed in.",
     finderNote: "Flagged line 28: profile handler has no session check.",
-    checkerNote: "Confirmed. The handler reads the database before any session is verified.",
-    listNote: "Add a session check that returns 401 before the profile handler in src/api/users.ts:28.",
+    checkerNote:
+      "Confirmed. The handler reads the database before any session is verified.",
+    listNote:
+      "Add a session check that returns 401 before the profile handler in src/api/users.ts:28.",
     fixLabel: "Missing auth check on users route",
     fixDetail: "Session check returns 401",
-    before: "const users = await db.users.list();\nreturn Response.json(users);",
+    before:
+      "const users = await db.users.list();\nreturn Response.json(users);",
     after:
       "const session = await getSession();\nif (!session) {\n  return Response.json({ error: 'Unauthorized' }, { status: 401 });\n}\nconst users = await db.users.list();\nreturn Response.json(users);",
     lines: [
@@ -105,8 +129,10 @@ export const INITIAL_FINDINGS: Finding[] = [
     verdict: "confirmed",
     why: "The handler saves whatever file arrives, with the caller's filename. Limit the type and size, and store a safe name, before writing anything.",
     finderNote: "Flagged line 65: upload is saved with no type or size check.",
-    checkerNote: "Confirmed. The file buffer is written before any allowlist runs.",
-    listNote: "Enforce a MIME allowlist and a size limit in src/api/upload.ts:65.",
+    checkerNote:
+      "Confirmed. The file buffer is written before any allowlist runs.",
+    listNote:
+      "Enforce a MIME allowlist and a size limit in src/api/upload.ts:65.",
     fixLabel: "Unsafe file upload",
     fixDetail: "MIME type and size validation added",
     before: "await saveUpload(file.name, file.buffer);",
@@ -117,8 +143,15 @@ export const INITIAL_FINDINGS: Finding[] = [
       { n: 61, text: "  const form = await req.formData();" },
       { n: 62, text: "  const file = form.get('file');" },
       { n: 63, text: "  if (!(file instanceof File)) {" },
-      { n: 64, text: "    return Response.json({ error: 'Missing file' }, { status: 400 });" },
-      { n: 65, text: "  await saveUpload(file.name, Buffer.from(await file.arrayBuffer()));", flag: true },
+      {
+        n: 64,
+        text: "    return Response.json({ error: 'Missing file' }, { status: 400 });",
+      },
+      {
+        n: 65,
+        text: "  await saveUpload(file.name, Buffer.from(await file.arrayBuffer()));",
+        flag: true,
+      },
       { n: 66, text: "  return Response.json({ ok: true });" },
       { n: 67, text: "}" },
     ],
@@ -143,11 +176,18 @@ export const INITIAL_FINDINGS: Finding[] = [
     before: "const connectionString = process.env.DATABASE_URL;",
     after: "const connectionString = process.env.DATABASE_URL;",
     lines: [
-      { n: 4, text: "// Database client. Connection comes from the environment." },
+      {
+        n: 4,
+        text: "// Database client. Connection comes from the environment.",
+      },
       { n: 5, text: "" },
       { n: 6, text: "const { Pool } = require('pg');" },
       { n: 7, text: "" },
-      { n: 8, text: "const connectionString = process.env.DATABASE_URL;", flag: true },
+      {
+        n: 8,
+        text: "const connectionString = process.env.DATABASE_URL;",
+        flag: true,
+      },
       { n: 9, text: "const publishableKey = 'pk_test_REPLACE_ME';" },
       { n: 10, text: "" },
       { n: 11, text: "module.exports = new Pool({ connectionString });" },
@@ -163,8 +203,10 @@ export const INITIAL_FINDINGS: Finding[] = [
     verdict: "dismissed",
     why: "The allowed origin list is a single trusted production host. It is not open to every site.",
     finderNote: "Flagged line 19: CORS middleware is configured.",
-    checkerNote: "False alarm. Restricted to trusted production origins in config.",
-    listNote: "Checker verified the origin list is limited to the production host.",
+    checkerNote:
+      "False alarm. Restricted to trusted production origins in config.",
+    listNote:
+      "Checker verified the origin list is limited to the production host.",
     fixLabel: "Open CORS",
     fixDetail: "No change. Already restricted.",
     before: "origin: ['https://todo-app.example']",
@@ -190,7 +232,8 @@ export const INITIAL_FINDINGS: Finding[] = [
     why: "The debug flag is true only when NODE_ENV is development. Production builds leave it off.",
     finderNote: "Flagged line 5: a debug flag is present.",
     checkerNote: "False alarm. Disabled in the production build environment.",
-    listNote: "Checker confirmed the debug flag is gated on NODE_ENV === 'development'.",
+    listNote:
+      "Checker confirmed the debug flag is gated on NODE_ENV === 'development'.",
     fixLabel: "Debug mode on",
     fixDetail: "No change. Off in production.",
     before: "debug: process.env.NODE_ENV !== 'production'",
@@ -200,7 +243,11 @@ export const INITIAL_FINDINGS: Finding[] = [
       { n: 2, text: "  nodeEnv: process.env.NODE_ENV ?? 'development'," },
       { n: 3, text: "" },
       { n: 4, text: "" },
-      { n: 5, text: "  debug: process.env.NODE_ENV !== 'production'," , flag: true },
+      {
+        n: 5,
+        text: "  debug: process.env.NODE_ENV !== 'production',",
+        flag: true,
+      },
       { n: 6, text: "};" },
     ],
     applied: false,
@@ -349,8 +396,16 @@ export const DEMO_TREE: TreeNode[] = [
         path: "src/components",
         kind: "dir",
         children: [
-          { name: "TodoList.tsx", path: "src/components/TodoList.tsx", kind: "file" },
-          { name: "AuthForm.tsx", path: "src/components/AuthForm.tsx", kind: "file" },
+          {
+            name: "TodoList.tsx",
+            path: "src/components/TodoList.tsx",
+            kind: "file",
+          },
+          {
+            name: "AuthForm.tsx",
+            path: "src/components/AuthForm.tsx",
+            kind: "file",
+          },
         ],
       },
       {
@@ -375,12 +430,6 @@ export const DEMO_TREE: TreeNode[] = [
     ],
   },
   { name: "package.json", path: "package.json", kind: "file" },
-];
-
-export const RECENT = [
-  { name: "todo-app", path: "~/code/todo-app", when: "Last scan 2 days ago", fixed: "3 fixed" },
-  { name: "billing-api", path: "~/code/billing-api", when: "Last scan 5 days ago", fixed: "1 fixed" },
-  { name: "auth-portal", path: "~/code/auth-portal", when: "Last scan 1 week ago", fixed: "2 fixed" },
 ];
 
 export function cloneFindings(): Finding[] {
@@ -410,7 +459,14 @@ export function buildDemoFiles(): string[] {
     "README.md",
   ];
   const extra: string[] = [];
-  const buckets = ["src/lib", "src/hooks", "src/app", "src/styles", "tests/unit", "public/icons"];
+  const buckets = [
+    "src/lib",
+    "src/hooks",
+    "src/app",
+    "src/styles",
+    "tests/unit",
+    "public/icons",
+  ];
   let n = 0;
   while (named.length + extra.length < 240) {
     const bucket = buckets[n % buckets.length];
@@ -430,8 +486,8 @@ export function demoProject(name = "todo-app", path = "~/code/todo-app") {
 }
 
 export function scoreFor(applied: number, confirmed: number) {
-  if (confirmed === 0) return 91;
-  return 82 + Math.round((9 * applied) / confirmed);
+  if (confirmed === 0) return 100;
+  return 82 + Math.round((18 * applied) / confirmed);
 }
 
 export function reportMarkdown(input: {
@@ -445,32 +501,60 @@ export function reportMarkdown(input: {
   const dismissed = input.findings.filter((f) => f.verdict === "dismissed");
   const applied = confirmed.filter((f) => f.applied);
   const score = scoreFor(applied.length, confirmed.length);
+  const baseline =
+    confirmed.length === 0 ? 100 : Math.max(38, 82 - confirmed.length * 7);
+
   const lines = [
-    `# SecondLook report — ${input.name}`,
+    `# SecondLook Security Report — ${input.name}`,
     "",
     `Path: ${input.path}`,
     `Scanned: ${input.scannedAt}`,
     `Files checked: ${input.files}`,
-    `Security score: ${score}/100 (started at 54 before this scan)`,
+    `Security score: ${score}/100 (baseline ${baseline}/100 before remediation)`,
     "",
-    "Defensive review only. Finder flagged candidates. Checker verified each one against the code path and rejected false alarms. No attack content is included.",
+    "Defensive review only. Finder flagged candidate weaknesses; Checker verified each against the full code path and rejected false alarms. No exploit payloads are included.",
     "",
     `## Confirmed (${confirmed.length})`,
     "",
-    ...confirmed.map(
-      (f) =>
-        `- ${f.severity.toUpperCase()} ${f.title} — ${f.file}:${f.line} — ${f.applied ? "patch marked applied" : "patch ready"}`,
-    ),
+    ...(confirmed.length
+      ? confirmed.map(
+          (f) =>
+            `- **${f.severity.toUpperCase()}** ${f.title} — \`${f.file}:${f.line}\` — ${f.applied ? "patch applied" : "patch ready"}`,
+        )
+      : ["- No confirmed security issues found."]),
     "",
     `## Dismissed as false alarm (${dismissed.length})`,
     "",
-    ...dismissed.map((f) => `- ${f.title} — ${f.file}:${f.line}. ${f.checkerNote}`),
+    ...(dismissed.length
+      ? dismissed.map(
+          (f) => `- **${f.title}** — \`${f.file}:${f.line}\`: ${f.checkerNote}`,
+        )
+      : ["- None."]),
     "",
-    "## Patches",
+    "## Verified Patches",
     "",
-    ...confirmed.map((f) => [`### ${f.title}`, "", "Before:", "", "```", f.before, "```", "", "After:", "", "```", f.after, "```", ""].join("\n")),
+    ...(confirmed.length
+      ? confirmed.map((f) =>
+          [
+            `### ${f.title} (\`${f.file}:${f.line}\`)`,
+            "",
+            `${f.why}`,
+            "",
+            "Before:",
+            "```",
+            f.before,
+            "```",
+            "",
+            "After:",
+            "```",
+            f.after,
+            "```",
+            "",
+          ].join("\n"),
+        )
+      : ["No patches required."]),
     "",
-    "Powered by a mock two-agent review for the DevFest Pakistan 2026 Buildathon. Agents are described as running on Google Cloud Vertex AI with Gemini.",
+    "Powered by SecondLook Two-Agent Security Review (Finder & Checker) on Google Gemini.",
   ];
   return lines.join("\n");
 }

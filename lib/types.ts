@@ -8,7 +8,6 @@ export type Screen =
   | "summary"
   | "history"
   | "agents"
-  | "about"
   | "settings";
 
 export type CodeLine = { n: number; text: string; flag?: boolean };
@@ -40,6 +39,8 @@ export type Project = {
   files: string[];
   source: "demo" | "local";
   capped?: boolean;
+  /** Map of relative file path -> raw UTF-8 source text for local folder scans. */
+  contents?: Record<string, string>;
 };
 
 export type DebateMessage = {
@@ -59,3 +60,15 @@ export type TreeNode = {
   kind: "dir" | "file";
   children?: TreeNode[];
 };
+
+export type ScanFilePayload = {
+  path: string;
+  content: string;
+};
+
+export type ScanEvent =
+  | { type: "progress"; scanned: number; total: number; currentFile: string }
+  | { type: "finder_flag"; message: DebateMessage }
+  | { type: "checker_verdict"; message: DebateMessage; finding: Finding }
+  | { type: "complete"; durationMs: number }
+  | { type: "error"; message: string };
