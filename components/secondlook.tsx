@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { cloneFindings, demoProject, reportMarkdown } from "@/lib/data";
+import { cloneFindings, reportMarkdown } from "@/lib/data";
 import { pickDirectory, projectFromDrop, projectFromFileList } from "@/lib/files";
 import { buildPatchedZip } from "@/lib/patcher";
 import {
@@ -11,9 +11,13 @@ import {
   loadSettings,
   saveHistory,
   saveSettings,
+  type ScanMode,
   type ScanRecord,
   type Settings,
 } from "@/lib/prefs";
+import { runZeroAiSlopAudit } from "@/src/engine/zeroAiSlopAgent";
+import { CodeIngestionService } from "@/src/services/githubIngestion";
+import type { ConfirmedSlopFinding, ProjectSnapshot } from "@/src/types/slopAudit";
 import type { Finding, Project, Screen } from "@/lib/types";
 import { DetailScreen } from "./detail-screen";
 import { HomeScreen } from "./home-screen";
@@ -21,7 +25,67 @@ import { AgentsScreen, SettingsScreen } from "./misc-screens";
 import { ResultsScreen } from "./results-screen";
 import { ScanningScreen } from "./scanning-screen";
 import { Shell } from "./shell";
+import { SlopAuditResults, SlopScanScreen } from "./slop-panels";
 import { SummaryScreen } from "./summary-screen";
+
+function stripLineNumbers(content: string) {
+  return content.replace(/^\d+: /gm, "");
+}
+
+function snapshotToProject(snapshot: ProjectSnapshot, keepNumbered: boolean): Project {
+  const contents: Record<string, string> = {};
+  for (const file of snapshot.files) {
+    contents[file.path] = keepNumbered ? file.content : stripLineNumbers(file.content);
+  }
+  return {
+    name: snapshot.repoName,
+    path: snapshot.sourceType === "github" ? `https://github.com/${snapshot.repoName}` : `~/${snapshot.repoName}`,
+    files: snapshot.files.map((file) => file.path),
+    contents,
+    source: "local",
+  };
+}
+
+function projectToSnapshot(project: Project): ProjectSnapshot {
+  const entries = Object.entries(project.contents ?? {})
+    .filter(([path]) => /\.(tsx|jsx|ts|js|vue|svelte|css|html)$/i.test(path) || path.endsWith("package.json"))
+    .slice(0, 25);
+  return {
+    repoName: project.name,
+    sourceType: "local",
+    totalFilesScanned: entries.length,
+    files: entries.map(([path, raw]) => {
+      const lines = raw.split(/\r?\n/);
+      return {
+        path,
+        language: "text",
+        lineCount: lines.length,
+        content: lines.map((line, index) => `${index + 1}: ${line}`).join("\n"),
+      };
+    }),
+  };
+}
+
+function slopToFinding(finding: ConfirmedSlopFinding, index: number): Finding {
+  return {
+    id: finding.id || `slop-${index}`,
+    title: finding.category,
+    file: finding.exactLocation.filePath,
+    line: finding.exactLocation.startLine,
+    severity: finding.severity,
+    verdict: "confirmed",
+    why: finding.whyItFeelsAiGenerated,
+    finderNote: finding.evidenceSnippet,
+    checkerNote: finding.preservationConstraint,
+    listNote: finding.evidenceSnippet,
+    fixLabel: finding.category,
+    fixDetail: finding.preservationConstraint,
+    before: finding.evidenceSnippet,
+    after: finding.preservationConstraint,
+    lines: [{ n: finding.exactLocation.startLine, text: finding.evidenceSnippet, flag: true }],
+    applied: false,
+  };
+}
 
 export function SecondLook() {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -39,6 +103,11 @@ export function SecondLook() {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [history, setHistory] = useState<ScanRecord[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [scanMode, setScanMode] = useState<ScanMode>("security");
+  const [slopSummary, setSlopSummary] = useState("");
+  const [slopProgress, setSlopProgress] = useState({ message: "Reading files...", scanned: 0, total: 0, live: 0 });
+  const slopCancel = useRef(false);
+  const modeRef = useRef<ScanMode>("security");
 
   useEffect(() => {
     const stored = loadSettings();
@@ -69,6 +138,7 @@ export function SecondLook() {
 
   projectRef.current = project;
   findingsRef.current = findings;
+  modeRef.current = scanMode;
 
   const flash = (message: string) => {
     setToast(message);
@@ -122,6 +192,7 @@ export function SecondLook() {
         source: currentProject.source,
         capped: currentProject.capped,
         findings: nextFindings,
+        mode: "security",
       };
       setHistory((current) => [record, ...current]);
       setActiveId(record.id);
@@ -142,6 +213,12 @@ export function SecondLook() {
     setFindings(record.findings.map((finding) => ({ ...finding, lines: (finding.lines ?? []).map((line) => ({ ...line })) })));
     setSelectedId(record.findings[0]?.id ?? "");
     setActiveId(record.id);
+    setScanMode(record.mode ?? "security");
+    setSlopSummary(
+      record.mode === "zero-slop"
+        ? `Confirmed ${record.findings.length} AI slop signal(s) across ${record.files.length} files.`
+        : "",
+    );
     setScannedAt(new Date(record.scannedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }));
     setScreen("results");
   }
@@ -157,14 +234,87 @@ export function SecondLook() {
     flash("History cleared");
   }
 
+  function remember(nextProject: Project, nextFindings: Finding[], mode: ScanMode) {
+    const when = new Date().toISOString();
+    const record: ScanRecord = {
+      id: crypto.randomUUID(),
+      name: nextProject.name,
+      path: nextProject.path,
+      scannedAt: when,
+      files: nextProject.files,
+      source: nextProject.source,
+      capped: nextProject.capped,
+      findings: nextFindings,
+      mode,
+    };
+    setHistory((current) => [record, ...current]);
+    setActiveId(record.id);
+    setScannedAt(new Date(when).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }));
+  }
+
+  async function runSlop(snapshot: ProjectSnapshot) {
+    slopCancel.current = false;
+    const nextProject = snapshotToProject(snapshot, true);
+    setProject(nextProject);
+    setFindings([]);
+    setSlopSummary("");
+    setSlopProgress({ message: `Loaded ${snapshot.files.length} files from ${snapshot.repoName}`, scanned: 0, total: snapshot.files.length, live: 0 });
+    setScreen("scanning");
+    const collected: Finding[] = [];
+    for await (const event of runZeroAiSlopAudit(snapshot)) {
+      if (slopCancel.current) return;
+      if (event.type === "AGENT_THINKING") {
+        setSlopProgress((current) => ({ ...current, scanned: event.filesScanned, total: event.totalFiles, message: event.message }));
+      } else if (event.type === "FINDING_CONFIRMED") {
+        collected.push(slopToFinding(event.finding, collected.length));
+        setSlopProgress((current) => ({ ...current, live: collected.length }));
+      } else if (event.type === "SCAN_COMPLETE") {
+        const nextFindings = event.report.findings.map((finding, index) => slopToFinding(finding, index));
+        setFindings(nextFindings);
+        setSlopSummary(event.report.summary);
+        remember(nextProject, nextFindings, "zero-slop");
+        setScreen("results");
+      }
+    }
+  }
+
+  async function submitRepo(url: string) {
+    setHint("Reading the GitHub repository...");
+    try {
+      const snapshot = await CodeIngestionService.ingestGitHubRepo(url);
+      setHint(null);
+      if (modeRef.current === "zero-slop") {
+        await runSlop(snapshot);
+        return;
+      }
+      begin(snapshotToProject(snapshot, false));
+    } catch (error) {
+      setHint(error instanceof Error ? error.message : "Could not read that GitHub repository.");
+      setScreen("home");
+    }
+  }
+
+  async function startFromLocal(next: Project) {
+    if (modeRef.current === "zero-slop") {
+      try {
+        await runSlop(projectToSnapshot(next));
+      } catch (error) {
+        setHint(error instanceof Error ? error.message : "Could not audit that folder.");
+        setScreen("home");
+      }
+      return;
+    }
+    begin(next);
+  }
+
   async function chooseFolder() {
     const picked = await pickDirectory();
     if (picked && picked !== "unsupported") {
-      begin(picked);
+      await startFromLocal(picked);
       return;
     }
     if (picked === null) return;
-    setHint("This browser opened the file dialog instead. You can also try the demo project.");
+    setHint("This browser opened the file dialog instead.");
     inputRef.current?.click();
   }
 
@@ -172,10 +322,10 @@ export function SecondLook() {
     event.preventDefault();
     const dropped = await projectFromDrop(event.dataTransfer);
     if (!dropped) {
-      setHint("Drop a project folder, or use Try demo project.");
+      setHint("Drop a project folder, or paste a GitHub repository link.");
       return;
     }
-    begin(dropped);
+    await startFromLocal(dropped);
   }
 
   function download() {
@@ -248,15 +398,35 @@ export function SecondLook() {
         multiple
         onChange={async (event) => {
           const list = event.target.files;
-          if (list && list.length) begin(await projectFromFileList(list));
+          if (list && list.length) await startFromLocal(await projectFromFileList(list));
           event.target.value = "";
         }}
         {...({ webkitdirectory: "", directory: "" } as React.InputHTMLAttributes<HTMLInputElement>)}
       />
 
-      {screen === "home" && <HomeScreen onChoose={chooseFolder} onDemo={() => begin(demoProject())} onDrop={onDrop} hint={hint} />}
-      {screen === "scanning" && project && <ScanningScreen project={project} onStop={() => setScreen("home")} onDone={finishScan} />}
-      {screen === "results" && project && (
+      {screen === "home" && (
+        <HomeScreen mode={scanMode} onModeChange={setScanMode} onChoose={chooseFolder} onSubmitRepo={(url) => void submitRepo(url)} onDrop={onDrop} hint={hint} />
+      )}
+      {screen === "scanning" && scanMode === "security" && project && (
+        <ScanningScreen project={project} onStop={() => setScreen("home")} onDone={finishScan} />
+      )}
+      {screen === "scanning" && scanMode === "zero-slop" && (
+        <SlopScanScreen
+          project={project}
+          message={slopProgress.message}
+          scanned={slopProgress.scanned}
+          total={slopProgress.total}
+          liveCount={slopProgress.live}
+          onStop={() => {
+            slopCancel.current = true;
+            setScreen("home");
+          }}
+        />
+      )}
+      {screen === "results" && project && scanMode === "zero-slop" && (
+        <SlopAuditResults project={project} findings={findings} summary={slopSummary} />
+      )}
+      {screen === "results" && project && scanMode === "security" && (
         <ResultsScreen
           project={project}
           findings={findings}

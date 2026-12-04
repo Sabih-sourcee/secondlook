@@ -9,7 +9,7 @@ export function AgentsScreen() {
       <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-[rgb(var(--fg)/0.55)]">Two agents</p>
       <h1 className="mt-2 text-[32px] font-semibold tracking-[-0.02em] text-[rgb(var(--fg))]">Finder flags. Checker decides.</h1>
       <p className="mt-3 max-w-xl text-base text-[rgb(var(--fg)/0.62)]">
-        SecondLook never treats a first guess as a finding. The Checker reads the same path and either agrees or throws the flag out.
+        Security Audit is a Red vs Blue check. Finder flags a possible weakness. Checker reads the same path and either confirms it or rejects a false alarm.
       </p>
       <div className="mt-8 grid grid-cols-1 gap-4 md:grid-cols-2">
         <article className={`${card} p-6`}>

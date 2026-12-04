@@ -1,89 +1,124 @@
 "use client";
 
-import { CheckCircle2, FolderOpen, Search, ShieldCheck } from "lucide-react";
-import { card } from "./ui";
+import { FolderOpen, Github, Send } from "lucide-react";
+import { useRef, useState } from "react";
+import type { ScanMode } from "@/lib/prefs";
+
+const COPY: Record<ScanMode, { heading: string; subtitle: string }> = {
+  security: {
+    heading: "Security Audit",
+    subtitle:
+      "Catches real vulnerabilities with verified proof and gives clear steps to close security gaps fast.",
+  },
+  "zero-slop": {
+    heading: "Find AI Slop",
+    subtitle:
+      "Spots robotic AI patterns, hollow logic, and filler copy while keeping your original vibe and meaning intact.",
+  },
+};
 
 export function HomeScreen({
+  mode,
+  onModeChange,
   onChoose,
-  onDemo,
+  onSubmitRepo,
   onDrop,
   hint,
 }: {
+  mode: ScanMode;
+  onModeChange: (mode: ScanMode) => void;
   onChoose: () => void;
-  onDemo: (name?: string, path?: string) => void;
+  onSubmitRepo: (url: string) => void;
   onDrop: (event: React.DragEvent) => void;
   hint: string | null;
 }) {
+  const [repoUrl, setRepoUrl] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+
   return (
-    <div className="flex flex-col">
-      <section
-        className="max-w-3xl rounded-xl py-12 transition md:py-16"
-        onDragOver={(event) => event.preventDefault()}
-        onDrop={onDrop}
-      >
+    <div
+      className="flex min-h-[calc(100vh-11rem)] flex-col items-center justify-center px-4 py-10 text-center"
+      onDragOver={(event) => event.preventDefault()}
+      onDrop={onDrop}
+    >
+      <div className="flex w-full max-w-2xl flex-col items-center">
+        <div className="mb-6 inline-flex rounded-full bg-[rgb(var(--fg)/0.08)] p-1">
+          {(
+            [
+              { id: "security", label: "Security Audit" },
+              { id: "zero-slop", label: "Find AI Slop" },
+            ] as const
+          ).map((tab) => {
+            const active = mode === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => onModeChange(tab.id)}
+                className={`rounded-full px-4 py-1.5 text-xs font-medium ${
+                  active ? "bg-[var(--surface)] text-[rgb(var(--fg))] shadow-[0_1px_2px_rgb(var(--fg)/0.08)]" : "text-[rgb(var(--fg)/0.62)]"
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
         <p className="mb-2 text-[11px] font-medium uppercase tracking-[0.18em] text-[rgb(var(--fg)/0.55)]">Workspace</p>
-        <h1 className="mb-4 text-[32px] font-semibold leading-[40px] tracking-[-0.02em] text-[rgb(var(--fg))] md:text-[40px] md:leading-[48px] md:tracking-[-0.025em]">
-          Hi, ready to check your app?
+        <h1 className="mb-3 text-[32px] font-semibold leading-[40px] tracking-[-0.02em] text-[rgb(var(--fg))] md:text-[40px] md:leading-[48px] md:tracking-[-0.025em]">
+          {COPY[mode].heading}
         </h1>
-        <p className="mb-10 max-w-xl text-base leading-6 text-[rgb(var(--fg)/0.62)]">
-          SecondLook scans your project folder. Two AI agents find and double-check security issues, then write the fix.
-        </p>
-        <div className="flex flex-wrap items-center gap-4">
+        <p className="mx-auto mb-8 max-w-xl text-base leading-6 text-[rgb(var(--fg)/0.62)]">{COPY[mode].subtitle}</p>
+
+        <form
+          className="relative w-full max-w-lg"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const trimmed = repoUrl.trim();
+            if (!trimmed) {
+              inputRef.current?.focus();
+              return;
+            }
+            onSubmitRepo(trimmed);
+          }}
+        >
+          <Github className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[rgb(var(--fg)/0.55)]" />
+          <input
+            ref={inputRef}
+            type="text"
+            value={repoUrl}
+            onChange={(event) => setRepoUrl(event.target.value)}
+            placeholder="paste your github repo link"
+            className="w-full rounded-full border border-[rgb(var(--fg)/0.16)] bg-[var(--surface)] py-3.5 pl-11 pr-14 text-sm text-[rgb(var(--fg))] outline-none placeholder:text-[rgb(var(--fg)/0.55)] focus:border-[rgb(var(--fg))]"
+          />
+          <button
+            type="submit"
+            aria-label="Send GitHub repository link"
+            className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-[var(--fill)] text-[var(--on-fill)] transition hover:opacity-90"
+          >
+            <Send className="h-4 w-4" />
+          </button>
+        </form>
+
+        <div className="mt-5">
           <button
             type="button"
             onClick={onChoose}
-            className="inline-flex items-center gap-2.5 rounded-full bg-[var(--fill)] px-6 py-3.5 text-sm font-medium text-[var(--on-fill)] shadow-[0_8px_20px_-12px_rgb(var(--fg)/0.7)] transition hover:opacity-90"
+            className="inline-flex items-center gap-2.5 rounded-full bg-[var(--fill)] px-6 py-3 text-sm font-medium text-[var(--on-fill)] transition hover:opacity-90"
           >
-            <FolderOpen className="h-5 w-5" />
+            <FolderOpen className="h-4 w-4" />
             Choose project folder
           </button>
-          <button
-            type="button"
-            onClick={() => onDemo()}
-            className="inline-flex items-center gap-2 rounded-full border border-[rgb(var(--fg)/0.1)] bg-[var(--surface)] px-5 py-3.5 text-sm font-medium text-[rgb(var(--fg))] shadow-[0_4px_14px_-8px_rgb(var(--fg)/0.14)] transition hover:border-[rgb(var(--fg)/0.2)]"
-          >
-            Try demo project
-          </button>
-          <button type="button" onClick={onChoose} className="text-sm text-[rgb(var(--fg)/0.55)] transition hover:text-[rgb(var(--fg))]">
-            or drag a folder here
-          </button>
         </div>
+
         {hint && (
-          <div className="mt-6 inline-flex items-center gap-2 rounded-xl border border-[rgb(var(--fg)/0.08)] bg-[var(--surface)] px-4 py-3 text-[13px] shadow-[0_4px_14px_-8px_rgb(var(--fg)/0.14)]">
-            <span className="h-2 w-2 animate-pulse rounded-full bg-[var(--fill)]" />
+          <div className="mt-6 inline-flex max-w-lg items-center gap-2 rounded-xl border border-[rgb(var(--fg)/0.08)] bg-[var(--surface)] px-4 py-3 text-left text-[13px] text-[rgb(var(--fg))]">
+            <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-[var(--fill)]" />
             {hint}
           </div>
         )}
-      </section>
-
-      <p className="mb-6 text-sm text-[rgb(var(--fg)/0.55)]">Scans you run are listed in the sidebar. Nothing is saved until you scan.</p>
-
-      <section className="mb-6 grid grid-cols-1 gap-6 md:grid-cols-3">
-        <Step icon={<Search className="h-4 w-4" />} tone="bg-[var(--fill)] text-[var(--on-fill)]" title="Find:" text="the Finder flags possible weak spots" />
-        <Step icon={<ShieldCheck className="h-4 w-4" />} tone="bg-[#F2836B] text-[#18181B]" title="Verify:" text="the Checker reads the real code and rejects false alarms" />
-        <Step icon={<CheckCircle2 className="h-4 w-4" />} tone="bg-[var(--fill)] text-[var(--on-fill)]" title="Fix:" text="get a ready patch for every real issue" />
-      </section>
-    </div>
-  );
-}
-
-function Step({
-  icon,
-  tone,
-  title,
-  text,
-}: {
-  icon: React.ReactNode;
-  tone: string;
-  title: string;
-  text: string;
-}) {
-  return (
-    <div className={`${card} flex items-center gap-4 p-4`}>
-      <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${tone}`}>{icon}</div>
-      <p className="text-[13px] leading-5 text-[rgb(var(--fg))]">
-        <span className="text-sm font-medium">{title}</span> {text}
-      </p>
+      </div>
     </div>
   );
 }

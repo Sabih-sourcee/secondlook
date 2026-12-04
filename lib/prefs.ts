@@ -11,6 +11,8 @@ export type Settings = {
   density: Density;
 };
 
+export type ScanMode = "security" | "zero-slop";
+
 export type ScanRecord = {
   id: string;
   name: string;
@@ -20,6 +22,7 @@ export type ScanRecord = {
   source: Project["source"];
   capped?: boolean;
   findings: Finding[];
+  mode?: ScanMode;
 };
 
 export const SETTINGS_KEY = "secondlook-settings";

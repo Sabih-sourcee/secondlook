@@ -94,6 +94,10 @@ export function ResultsScreen({
           <h1 className="mt-1 text-[32px] font-semibold leading-10 tracking-[-0.02em]">
             Scan complete: {project.name}
           </h1>
+          <p className="mt-2 text-sm font-medium text-[rgb(var(--fg))]">Security Audit: Red vs Blue Final Verdict Summary</p>
+          <p className="text-xs text-[rgb(var(--fg)/0.55)]">
+            {confirmed.length} claims verified, {dismissed.length} false alarms rejected.
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
