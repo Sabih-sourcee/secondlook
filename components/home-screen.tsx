@@ -3,6 +3,7 @@
 import { FolderOpen, Github, Send } from "lucide-react";
 import { useRef, useState } from "react";
 import type { ScanMode } from "@/lib/prefs";
+import { LogoMark } from "./ui";
 
 const COPY: Record<ScanMode, { heading: string; subtitle: string }> = {
   security: {
@@ -24,6 +25,8 @@ export function HomeScreen({
   onSubmitRepo,
   onDrop,
   hint,
+  apiKeyAttached = false,
+  onOpenApiKeyModal,
 }: {
   mode: ScanMode;
   onModeChange: (mode: ScanMode) => void;
@@ -31,6 +34,8 @@ export function HomeScreen({
   onSubmitRepo: (url: string) => void;
   onDrop: (event: React.DragEvent) => void;
   hint: string | null;
+  apiKeyAttached?: boolean;
+  onOpenApiKeyModal?: () => void;
 }) {
   const [repoUrl, setRepoUrl] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -42,7 +47,14 @@ export function HomeScreen({
       onDrop={onDrop}
     >
       <div className="flex w-full max-w-2xl flex-col items-center">
-        <div className="mb-6 inline-flex rounded-full bg-[rgb(var(--fg)/0.08)] p-1">
+        <div className="mb-6 flex items-center justify-center gap-3">
+          <LogoMark className="h-12 w-12 drop-shadow-md transition-transform hover:scale-105 md:h-14 md:w-14" />
+          <span className="text-3xl font-extrabold tracking-tight text-[rgb(var(--fg))] md:text-4xl">
+            SecondLook
+          </span>
+        </div>
+
+        <div className="mb-4 inline-flex rounded-full bg-[rgb(var(--fg)/0.08)] p-1">
           {(
             [
               { id: "security", label: "Security Audit" },
@@ -64,6 +76,7 @@ export function HomeScreen({
             );
           })}
         </div>
+
 
         <p className="mb-2 text-[11px] font-medium uppercase tracking-[0.18em] text-[rgb(var(--fg)/0.55)]">Workspace</p>
         <h1 className="mb-3 text-[32px] font-semibold leading-[40px] tracking-[-0.02em] text-[rgb(var(--fg))] md:text-[40px] md:leading-[48px] md:tracking-[-0.025em]">

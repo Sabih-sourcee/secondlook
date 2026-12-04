@@ -2,7 +2,7 @@ import type { SlopAuditReport } from "../types/slopAudit";
 
 export function buildFixPrompt(report: SlopAuditReport): string {
   const lines: string[] = [
-    `You are fixing confirmed "AI Slop" findings in "${report.repoName}" (Authenticity Score: ${report.authenticityScore}/100).`,
+    `You are fixing confirmed "AI Slop" findings in "${report.repoName}".`,
     "Follow every preservation constraint strictly: do NOT rewrite the site's identity, color theme, or core product message.",
     "",
     `Confirmed Findings (${report.findings.length}):`,

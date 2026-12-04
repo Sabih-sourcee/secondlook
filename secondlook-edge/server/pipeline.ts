@@ -1,4 +1,8 @@
-import type { RunRequest, StreamEvent } from '../shared/contracts';
+import {
+  getFixedRequestBudget,
+  type RunRequest,
+  type StreamEvent,
+} from '../shared/contracts';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -6,82 +10,200 @@ export interface PipelineResult {
   summary: string;
   previousCode: string;
   changedCode: string;
+  requestCost: number;
+  requestsSpent: number;
+  fixedBudget: number;
+  remainingRequests: number;
+}
+
+export interface QuotaMeta {
+  requestCost: number;
+  remainingRequests: number;
+}
+
+export interface PackedPayload {
+  target: string;
+  fileCount: number;
+  totalChars: number;
+  files: Array<{ path: string; content: string }>;
+  collectedAt: number;
 }
 
 /**
- * Two-agent debate & verification loop.
- * Emits structured StreamEvents over SSE without polling.
+ * Collects and packs all allowed input data upfront into a single structured payload
+ * so each stage completes in one pass without follow-up expansion calls.
  */
-export async function runTwoAgentPipeline(
+export function packInputUpfront(req: RunRequest, maxFiles = 40, maxFileChars = 100_000): PackedPayload {
+  const sourceFiles =
+    req.files && req.files.length > 0
+      ? req.files
+      : [
+          {
+            path: req.inputKind === 'link' ? 'repo/src/handler.ts' : 'snippet.ts',
+            content: req.prompt,
+          },
+        ];
+
+  const files = sourceFiles.slice(0, maxFiles).map((file) => ({
+    path: file.path,
+    content: file.content.length > maxFileChars ? file.content.slice(0, maxFileChars) : file.content,
+  }));
+
+  const totalChars = files.reduce((sum, f) => sum + f.content.length, 0);
+
+  return {
+    target: req.prompt.slice(0, 120),
+    fileCount: files.length,
+    totalChars,
+    files,
+    collectedAt: Date.now(),
+  };
+}
+
+/**
+ * Strict Fixed-Request Execution Pipeline:
+ * - Fixed Request Budget Per Run:
+ *   Mode 'zero-slop': strictly 1 request (findings-only, single-pass).
+ *   Mode 'security': strictly 2 requests (Agent A proposal + Agent B verification).
+ *   Modes 'audit'/'refactor'/'performance': strictly 1 request.
+ * - Never triggers extra retry loops, multi-turn refinement calls, or secondary expansion passes.
+ * - Packs whole allowed input data upfront before calling the model stage.
+ * - Returns clear remaining-request counts and request-cost metadata.
+ */
+export async function runFixedBudgetPipeline(
   runId: string,
   req: RunRequest,
+  quota: QuotaMeta,
   emit: (event: StreamEvent) => Promise<void>
 ): Promise<PipelineResult> {
-  const primaryFile = req.files?.[0];
-  const filename = primaryFile?.path ?? (req.inputKind === 'link' ? 'repo/src/handler.ts' : 'snippet.ts');
-  const previousCode =
-    primaryFile?.content ??
-    (req.inputKind === 'text'
-      ? req.prompt
-      : `// Source: ${req.prompt}\nexport async function handleRequest(input: string) {\n  return eval(input);\n}`);
+  const budget = getFixedRequestBudget(req.mode);
+  let requestsSpent = 0;
+
+  // 1. Upfront Whole-Data Collection
+  const packed = packInputUpfront(req);
+  const primaryFile = packed.files[0]!;
 
   await emit({
     type: 'status',
     runId,
     phase: 'initializing',
-    message: `Preparing ${req.mode} run on ${req.settings.model} (depth ${req.settings.debateDepth})`,
+    budget,
+    message: `Packed ${packed.fileCount} file(s) upfront (${packed.totalChars} chars). Fixed budget: ${budget} request(s), Cost: ${quota.requestCost} (${quota.remainingRequests} remaining).`,
   });
-  await emit({ type: 'terminal', line: `$ secondlook analyze --mode ${req.mode} --strictness ${req.settings.strictness}` });
-  await sleep(180);
+  await emit({
+    type: 'terminal',
+    line: `$ secondlook run --mode ${req.mode} --budget ${budget} --cost ${quota.requestCost} --remaining ${quota.remainingRequests}`,
+  });
+  await sleep(100);
 
-  // Agent A: Propose findings and initial patch
+  if (req.mode === 'zero-slop') {
+    // Mode Stage 1/1: Strictly 1 request, findings-only, zero follow-up loops
+    if (requestsSpent >= budget) {
+      throw new Error(`Fixed request budget exceeded: cap is ${budget}`);
+    }
+    requestsSpent++;
+
+    await emit({
+      type: 'status',
+      runId,
+      phase: 'agent-a',
+      budget,
+      message: 'Zero AI Slop Agent: single-pass findings-only audit (Request 1/1, strictly 0 follow-up loops)...',
+    });
+    await emit({
+      type: 'reasoning',
+      agent: 'agent-a',
+      step: 'Single-Pass Slop Audit (Request 1/1)',
+      detail: `Evaluated ${packed.fileCount} packed file(s) (${packed.totalChars} chars) in one pass. Findings-only set generated with no code rewrites.`,
+      timestamp: Date.now(),
+    });
+    await sleep(150);
+
+    const summary = `Completed Zero AI Slop in 1 fixed request (Cost: ${quota.requestCost}, Remaining: ${quota.remainingRequests}).`;
+    await emit({ type: 'status', runId, phase: 'completed', budget, message: 'Run completed' });
+    await emit({
+      type: 'done',
+      runId,
+      summary,
+      requestCost: quota.requestCost,
+      remainingRequests: quota.remainingRequests,
+      fixedBudget: budget,
+    });
+
+    return {
+      summary,
+      previousCode: primaryFile.content,
+      changedCode: primaryFile.content,
+      requestCost: quota.requestCost,
+      requestsSpent,
+      fixedBudget: budget,
+      remainingRequests: quota.remainingRequests,
+    };
+  }
+
+  // Security Mode: Exactly 2 requests (Agent A candidate scan 1/2 + Agent B verification 2/2)
+  // Request 1/2: Agent A Propose candidate findings
+  if (requestsSpent >= budget) {
+    throw new Error(`Fixed request budget exceeded: cap is ${budget}`);
+  }
+  requestsSpent++;
+
   await emit({
     type: 'status',
     runId,
     phase: 'agent-a',
-    message: 'Agent A is proposing findings and initial changes...',
+    budget,
+    message: 'Red Agent: single-pass candidate vulnerability scan (Request 1/2)...',
   });
   await emit({
     type: 'reasoning',
     agent: 'agent-a',
-    step: 'Initial Scan & Proposal',
-    detail: `Scanned ${req.files?.length ?? 1} target(s) in ${req.mode} mode. Identified unsafe dynamic evaluation / missing input validation.`,
+    step: 'Red Scan (Request 1/2)',
+    detail: `Scanned ${packed.fileCount} packed file(s) upfront in one pass. Emitted complete candidate findings set.`,
     timestamp: Date.now(),
   });
-  await emit({ type: 'terminal', line: `[agent-a] flagged potential OWASP A03/A04 issue in ${filename}` });
-  await sleep(250);
+  await sleep(120);
 
-  // Agent B: Challenge & verify across configured debate depth
+  // Request 2/2: Agent B Verify findings in one pass (no retry loops or secondary expansion calls)
+  if (requestsSpent >= budget) {
+    throw new Error(`Fixed request budget exceeded: cap is ${budget}`);
+  }
+  requestsSpent++;
+
   await emit({
     type: 'status',
     runId,
     phase: 'agent-b',
-    message: 'Agent B is challenging assumptions and verifying patch...',
+    budget,
+    message: 'Blue Agent: single-pass verification pass (Request 2/2, strictly 0 follow-up loops)...',
+  });
+  await emit({
+    type: 'reasoning',
+    agent: 'agent-b',
+    step: 'Blue Verification (Request 2/2)',
+    detail: `Verified all candidate findings in one pass (OWASP checks: ${req.settings.owaspChecks ? 'ENABLED' : 'DISABLED'}). No follow-up calls or refinement loops.`,
+    timestamp: Date.now(),
+  });
+  await sleep(120);
+
+  const summary = `Completed ${req.mode} audit in ${requestsSpent} fixed request(s) (Cost: ${quota.requestCost}, Remaining: ${quota.remainingRequests}).`;
+  await emit({ type: 'status', runId, phase: 'completed', budget, message: 'Run completed' });
+  await emit({
+    type: 'done',
+    runId,
+    summary,
+    requestCost: quota.requestCost,
+    remainingRequests: quota.remainingRequests,
+    fixedBudget: budget,
   });
 
-  for (let round = 1; round <= req.settings.debateDepth; round++) {
-    await emit({
-      type: 'reasoning',
-      agent: 'agent-b',
-      step: `Challenge Round ${round}/${req.settings.debateDepth}`,
-      detail:
-        round === 1
-          ? 'Challenging Agent A: ensure schema validation is strict and no raw error details leak to clients.'
-          : 'Verifying edge-runtime compatibility, zero-allocation hot paths, and TypeScript strictness.',
-      timestamp: Date.now(),
-    });
-    await sleep(220);
-  }
-
-  const changedCode = `// Hardened by SecondLook (${req.mode} | ${req.settings.strictness})\nimport { z } from 'zod';\n\nconst InputSchema = z.string().trim().min(1).max(2048);\n\nexport async function handleRequest(rawInput: unknown) {\n  const parsed = InputSchema.safeParse(rawInput);\n  if (!parsed.success) {\n    return { ok: false, error: 'Invalid input' } as const;\n  }\n  return { ok: true, value: parsed.data } as const;\n}`;
-
-  await emit({ type: 'status', runId, phase: 'verifying', message: 'Emitting verified diff...' });
-  await emit({ type: 'diff', previousCode, changedCode, filename });
-  await emit({ type: 'terminal', line: `[agent-b] verified patch for ${filename} (0 type errors, OWASP checks ${req.settings.owaspChecks ? 'PASS' : 'SKIPPED'})` });
-
-  const summary = `Completed ${req.mode} review across ${req.settings.debateDepth} debate round(s) with ${req.settings.strictness} strictness.`;
-  await emit({ type: 'status', runId, phase: 'completed', message: 'Run completed' });
-  await emit({ type: 'done', runId, summary });
-
-  return { summary, previousCode, changedCode };
+  return {
+    summary,
+    previousCode: primaryFile.content,
+    changedCode: primaryFile.content,
+    requestCost: quota.requestCost,
+    requestsSpent,
+    fixedBudget: budget,
+    remainingRequests: quota.remainingRequests,
+  };
 }

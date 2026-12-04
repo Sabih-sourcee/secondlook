@@ -6,6 +6,45 @@ export type InputKind = z.infer<typeof InputKindSchema>;
 export const RunModeSchema = z.enum(['security', 'zero-slop', 'audit', 'refactor', 'performance']);
 export type RunMode = z.infer<typeof RunModeSchema>;
 
+export const FEATURE_REQUEST_COST = {
+  baseScan: 1,
+  zeroAiSlop: 1,
+  securityAudit: 2, // Agent A propose (1) + Agent B verify (1)
+  owaspDeepCheck: 1,
+} as const;
+
+export const MODE_REQUEST_COST: Record<RunMode, number> = {
+  'zero-slop': 1,
+  security: 2,
+  audit: 1,
+  refactor: 1,
+  performance: 1,
+};
+
+export const MODE_FIXED_BUDGET: Record<RunMode, number> = {
+  'zero-slop': 1,
+  security: 2,
+  audit: 1,
+  refactor: 1,
+  performance: 1,
+};
+
+export interface QuotaStatus {
+  limit: number;
+  remainingRequests: number;
+  resetAt: number;
+}
+
+export function computeRunRequestCost(mode: RunMode, owaspChecks = false): number {
+  const base = MODE_REQUEST_COST[mode] ?? 1;
+  const extra = mode !== 'security' && owaspChecks ? FEATURE_REQUEST_COST.owaspDeepCheck : 0;
+  return base + extra;
+}
+
+export function getFixedRequestBudget(mode: RunMode): number {
+  return MODE_FIXED_BUDGET[mode] ?? 1;
+}
+
 export const StrictnessSchema = z.enum(['relaxed', 'balanced', 'strict']);
 export type Strictness = z.infer<typeof StrictnessSchema>;
 
@@ -46,12 +85,32 @@ export type RunRequest = z.infer<typeof RunRequestSchema>;
 export type AgentRole = 'agent-a' | 'agent-b' | 'system';
 
 export type StreamEvent =
-  | { type: 'status'; runId: string; phase: 'initializing' | 'agent-a' | 'agent-b' | 'verifying' | 'completed'; message: string }
+  | {
+      type: 'status';
+      runId: string;
+      phase: 'initializing' | 'agent-a' | 'agent-b' | 'verifying' | 'completed';
+      message: string;
+      budget?: number | undefined;
+    }
   | { type: 'reasoning'; agent: AgentRole; step: string; detail: string; timestamp: number }
   | { type: 'diff'; previousCode: string; changedCode: string; filename: string }
   | { type: 'terminal'; line: string }
-  | { type: 'done'; runId: string; summary: string }
-  | { type: 'error'; message: string };
+  | {
+      type: 'done';
+      runId: string;
+      summary: string;
+      requestCost: number;
+      remainingRequests: number;
+      fixedBudget: number;
+    }
+  | {
+      type: 'error';
+      message: string;
+      code?: 'INSUFFICIENT_QUOTA' | 'RATE_LIMITED' | 'BAD_REQUEST' | 'EXECUTION_FAILED' | undefined;
+      remainingRequests?: number | undefined;
+      requestCost?: number | undefined;
+      resetAt?: number | undefined;
+    };
 
 export interface RunHistoryItem {
   id: string;
@@ -62,4 +121,5 @@ export interface RunHistoryItem {
   summary: string;
   previousCode: string;
   changedCode: string;
+  requestCost?: number | undefined;
 }

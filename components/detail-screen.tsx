@@ -72,7 +72,7 @@ export function DetailScreen({
               </span>
             </div>
             <span className="rounded-full bg-[rgb(var(--fg)/0.05)] px-2.5 py-1 text-[11px] font-medium text-[rgb(var(--fg)/0.55)]">
-              Lines {start}–{end}
+              Lines {start}-{end}
             </span>
           </div>
           <div className="overflow-x-auto rounded-xl bg-[rgb(var(--fg)/0.03)] p-3 font-mono text-[13px] leading-6">

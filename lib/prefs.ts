@@ -9,6 +9,7 @@ export type Settings = {
   severityFilter: SeverityFilter;
   showFalseAlarms: boolean;
   density: Density;
+  geminiApiKey?: string;
 };
 
 export type ScanMode = "security" | "zero-slop";
@@ -29,10 +30,11 @@ export const SETTINGS_KEY = "secondlook-settings";
 export const HISTORY_KEY = "secondlook-history";
 
 export const DEFAULT_SETTINGS: Settings = {
-  theme: "system",
+  theme: "light",
   severityFilter: "all",
   showFalseAlarms: true,
   density: "comfortable",
+  geminiApiKey: "",
 };
 
 export function loadSettings(): Settings {
@@ -42,13 +44,14 @@ export function loadSettings(): Settings {
     if (!raw) return DEFAULT_SETTINGS;
     const parsed = JSON.parse(raw) as Partial<Settings>;
     return {
-      theme: parsed.theme === "light" || parsed.theme === "dark" || parsed.theme === "system" ? parsed.theme : "system",
+      theme: parsed.theme === "light" || parsed.theme === "dark" || parsed.theme === "system" ? parsed.theme : "light",
       severityFilter:
         parsed.severityFilter === "high" || parsed.severityFilter === "medium" || parsed.severityFilter === "low"
           ? parsed.severityFilter
           : "all",
       showFalseAlarms: parsed.showFalseAlarms !== false,
       density: parsed.density === "compact" ? "compact" : "comfortable",
+      geminiApiKey: typeof parsed.geminiApiKey === "string" ? parsed.geminiApiKey : "",
     };
   } catch {
     return DEFAULT_SETTINGS;

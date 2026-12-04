@@ -8,6 +8,16 @@ export type SlopCategory =
 
 export type SlopSeverity = "high" | "medium" | "low";
 
+/** Fixed budget and cost configurations */
+export const SLOP_AUDIT_FIXED_BUDGET = 1;
+export const SLOP_AUDIT_REQUEST_COST = 1;
+
+export interface SlopQuotaStatus {
+  limit: number;
+  remainingRequests: number;
+  resetAt: number;
+}
+
 export interface SnapshotFile {
   path: string;
   language: string;
@@ -21,6 +31,22 @@ export interface ProjectSnapshot {
   branch?: string;
   totalFilesScanned: number;
   files: SnapshotFile[];
+}
+
+/** Structured payload packed upfront before calling the model */
+export interface PackedRepoPayload {
+  repoName: string;
+  sourceType: SourceType;
+  branch?: string;
+  totalFiles: number;
+  totalChars: number;
+  files: Array<{
+    path: string;
+    language: string;
+    lineCount: number;
+    content: string;
+  }>;
+  collectedAt: number;
 }
 
 export interface StaticSignal {
@@ -59,6 +85,12 @@ export interface SlopAuditReport {
   findings: ConfirmedSlopFinding[];
   summary: string;
   completedAt: number;
+  /** Fixed request budget execution metadata */
+  fixedBudget: number;
+  requestCost: number;
+  requestsSpent: number;
+  singlePass: boolean;
+  remainingRequests?: number;
 }
 
 export type AuditStreamEvent =
@@ -67,6 +99,14 @@ export type AuditStreamEvent =
       repoName: string;
       branch?: string;
       filteredFileCount: number;
+    }
+  | {
+      type: "PACKING_UPFRONT";
+      totalFiles: number;
+      totalChars: number;
+      fixedBudget: number;
+      requestCost: number;
+      remainingRequests: number;
     }
   | {
       type: "STATIC_SCAN_COMPLETE";
@@ -89,6 +129,9 @@ export type AuditStreamEvent =
   | {
       type: "ERROR";
       message: string;
+      code?: "INSUFFICIENT_QUOTA" | "RATE_LIMITED" | "EXECUTION_ERROR";
+      remainingRequests?: number;
+      requestCost?: number;
     };
 
 export interface IngestionOptions {

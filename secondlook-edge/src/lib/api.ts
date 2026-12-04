@@ -1,4 +1,11 @@
-import type { AppSettings, FileEntry, RunHistoryItem, RunRequest, StreamEvent } from '@shared/contracts';
+import type {
+  AppSettings,
+  FileEntry,
+  QuotaStatus,
+  RunHistoryItem,
+  RunRequest,
+  StreamEvent,
+} from '@shared/contracts';
 
 const IGNORED_DIRS = new Set(['node_modules', '.git', 'dist', 'build', '.next', 'coverage', '.turbo']);
 const ALLOWED_EXT = /\.(ts|tsx|js|jsx|mjs|cjs|json|md|css|html|py|go|rs)$/i;
@@ -24,10 +31,16 @@ export async function filterFolderFiles(fileList: FileList): Promise<FileEntry[]
   return entries;
 }
 
+export async function fetchQuota(): Promise<QuotaStatus | null> {
+  const res = await fetch('/api/quota').catch(() => null);
+  if (!res || !res.ok) return null;
+  return (await res.json().catch(() => null)) as QuotaStatus | null;
+}
+
 export async function fetchHistory(): Promise<RunHistoryItem[]> {
-  const res = await fetch('/api/history');
-  if (!res.ok) return [];
-  const data = (await res.json()) as { items?: RunHistoryItem[] };
+  const res = await fetch('/api/history').catch(() => null);
+  if (!res || !res.ok) return [];
+  const data = (await res.json().catch(() => ({}))) as { items?: RunHistoryItem[] };
   return data.items ?? [];
 }
 
@@ -52,8 +65,21 @@ export async function streamRun(
   });
 
   if (!res.ok || !res.body) {
-    const err = (await res.json().catch(() => ({ error: 'Request failed' }))) as { error?: string };
-    onEvent({ type: 'error', message: err.error ?? 'Request failed' });
+    const err = (await res.json().catch(() => ({ error: 'Request failed' }))) as {
+      error?: string;
+      code?: 'INSUFFICIENT_QUOTA' | 'RATE_LIMITED' | 'BAD_REQUEST' | 'EXECUTION_FAILED';
+      requestCost?: number;
+      remainingRequests?: number;
+      resetAt?: number;
+    };
+    onEvent({
+      type: 'error',
+      message: err.error ?? 'Request failed',
+      code: err.code,
+      requestCost: err.requestCost,
+      remainingRequests: err.remainingRequests,
+      resetAt: err.resetAt,
+    });
     return;
   }
 

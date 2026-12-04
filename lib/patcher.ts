@@ -63,7 +63,7 @@ export async function buildPatchedZip(
   };
   let patchedCount = 0;
   const changelog: string[] = [
-    `# SecondLook Patched Archive — ${project.name}`,
+    `# SecondLook Patched Archive: ${project.name}`,
     ``,
     `Generated: ${new Date().toLocaleString()}`,
     `Confirmed issues processed: ${confirmed.length}`,
@@ -86,11 +86,11 @@ export async function buildPatchedZip(
       patchedContents[finding.file] = result.updated;
       patchedCount += 1;
       changelog.push(
-        `- [PATCHED] **${finding.title}** in \`${finding.file}:${finding.line}\` — ${finding.fixDetail}`,
+        `- [PATCHED] **${finding.title}** in \`${finding.file}:${finding.line}\`: ${finding.fixDetail}`,
       );
     } else {
       changelog.push(
-        `- [REVIEW] **${finding.title}** in \`${finding.file}:${finding.line}\` — ${finding.fixDetail}`,
+        `- [REVIEW] **${finding.title}** in \`${finding.file}:${finding.line}\`: ${finding.fixDetail}`,
       );
     }
   }

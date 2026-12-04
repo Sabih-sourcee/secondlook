@@ -58,9 +58,28 @@ export function ScanningScreen({
   const [scanDone, setScanDone] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);
 
+  // 3-second startup processing
+  const [processStep, setProcessStep] = useState(1);
+  const [isScanningStarted, setIsScanningStarted] = useState(false);
+
+  useEffect(() => {
+    let step = 1;
+    const interval = window.setInterval(() => {
+      step += 1;
+      if (step > 3) {
+        window.clearInterval(interval);
+        setIsScanningStarted(true);
+      } else {
+        setProcessStep(step);
+      }
+    }, 1000);
+
+    return () => window.clearInterval(interval);
+  }, []);
+
   // Demo mode timer (preserves offline fallback)
   useEffect(() => {
-    if (project.source !== "demo") return;
+    if (project.source !== "demo" || !isScanningStarted) return;
     const started = performance.now();
     let frame = 0;
     let timer = 0;
@@ -85,11 +104,11 @@ export function ScanningScreen({
       cancelAnimationFrame(frame);
       window.clearTimeout(timer);
     };
-  }, [project]);
+  }, [project, isScanningStarted]);
 
   // Live SSE scan stream for uploaded local folders
   useEffect(() => {
-    if (project.source !== "local") return;
+    if (project.source !== "local" || !isScanningStarted) return;
 
     const controller = new AbortController();
     let finishTimer = 0;
@@ -188,7 +207,7 @@ export function ScanningScreen({
       controller.abort();
       window.clearTimeout(finishTimer);
     };
-  }, [project]);
+  }, [project, isScanningStarted]);
 
   const isDemo = project.source === "demo";
   const progress = isDemo
@@ -240,7 +259,11 @@ export function ScanningScreen({
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[rgb(var(--fg)/0.06)] px-2.5 py-0.5 text-[11px] font-medium text-[rgb(var(--fg)/0.7)]">
                 <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--fill)]" />
-                {percent >= 100 ? "Finishing" : "Scanning"}
+                {!isScanningStarted
+                  ? `Processing ${processStep} of 3`
+                  : percent >= 100
+                    ? "Finishing"
+                    : "Scanning"}
               </span>
             </div>
             <p className="truncate text-[13px] text-[rgb(var(--fg)/0.55)]">
@@ -253,11 +276,11 @@ export function ScanningScreen({
             <div className="h-2 flex-1 overflow-hidden rounded-full bg-[rgb(var(--fg)/0.08)]">
               <div
                 className="h-full rounded-full bg-[#F2836B] transition-all duration-300"
-                style={{ width: `${percent}%` }}
+                style={{ width: isScanningStarted ? `${percent}%` : `${(processStep / 3) * 20}%` }}
               />
             </div>
             <span className="w-10 text-sm font-medium tabular-nums">
-              {percent}%
+              {isScanningStarted ? `${percent}%` : "0%"}
             </span>
           </div>
           <button
@@ -348,7 +371,18 @@ export function ScanningScreen({
           </div>
 
           <div className="flex max-h-[560px] flex-col gap-4 overflow-y-auto pr-1">
-            {visible.length === 0 && !isDemo && (
+            {!isScanningStarted && (
+              <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[rgb(var(--fg)/0.12)] p-10 text-center">
+                <Loader2 className="h-7 w-7 animate-spin text-[#F2836B]" />
+                <p className="mt-3 text-sm font-semibold text-[rgb(var(--fg))]">
+                  Processing {processStep} of 3
+                </p>
+                <p className="mt-1 text-xs text-[rgb(var(--fg)/0.55)]">
+                  Loading project files and initializing Gemini Flash-Lite agents.
+                </p>
+              </div>
+            )}
+            {isScanningStarted && visible.length === 0 && !isDemo && (
               <p className="py-6 text-center text-[13px] text-[rgb(var(--fg)/0.55)]">
                 Finder is scanning your source files for security weaknesses...
               </p>

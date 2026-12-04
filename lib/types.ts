@@ -8,7 +8,8 @@ export type Screen =
   | "summary"
   | "history"
   | "agents"
-  | "settings";
+  | "settings"
+  | "help";
 
 export type CodeLine = { n: number; text: string; flag?: boolean };
 
@@ -67,8 +68,29 @@ export type ScanFilePayload = {
 };
 
 export type ScanEvent =
-  | { type: "progress"; scanned: number; total: number; currentFile: string }
+  | {
+      type: "progress";
+      scanned: number;
+      total: number;
+      currentFile: string;
+      requestCost?: number;
+      remainingRequests?: number;
+      fixedBudget?: number;
+    }
   | { type: "finder_flag"; message: DebateMessage }
   | { type: "checker_verdict"; message: DebateMessage; finding: Finding }
-  | { type: "complete"; durationMs: number }
-  | { type: "error"; message: string };
+  | {
+      type: "complete";
+      durationMs: number;
+      requestsSpent?: number;
+      fixedBudget?: number;
+      requestCost?: number;
+      remainingRequests?: number;
+    }
+  | {
+      type: "error";
+      message: string;
+      code?: string;
+      requestCost?: number;
+      remainingRequests?: number;
+    };

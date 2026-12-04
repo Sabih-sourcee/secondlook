@@ -52,13 +52,14 @@ export function CheckerAvatar({ className = "h-8 w-8" }: { className?: string })
   );
 }
 
-export function LogoMark() {
+export function LogoMark({ className = "h-8 w-8" }: { className?: string }) {
   return (
-    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--fill)] text-[var(--on-fill)]">
-      <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" aria-hidden>
-        <circle cx="8.2" cy="12" r="2.4" fill="none" stroke="currentColor" strokeWidth="1.7" />
-        <circle cx="15.8" cy="12" r="2.4" fill="none" stroke="currentColor" strokeWidth="1.7" />
-      </svg>
+    <div className={`flex shrink-0 items-center justify-center overflow-hidden rounded-lg ${className}`}>
+      <img
+        src="/secondlook%20logo.png"
+        alt="SecondLook"
+        className="h-full w-full object-contain"
+      />
     </div>
   );
 }

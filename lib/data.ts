@@ -505,7 +505,7 @@ export function reportMarkdown(input: {
     confirmed.length === 0 ? 100 : Math.max(38, 82 - confirmed.length * 7);
 
   const lines = [
-    `# SecondLook Security Report — ${input.name}`,
+    `# SecondLook Security Report: ${input.name}`,
     "",
     `Path: ${input.path}`,
     `Scanned: ${input.scannedAt}`,
@@ -519,7 +519,7 @@ export function reportMarkdown(input: {
     ...(confirmed.length
       ? confirmed.map(
           (f) =>
-            `- **${f.severity.toUpperCase()}** ${f.title} — \`${f.file}:${f.line}\` — ${f.applied ? "patch applied" : "patch ready"}`,
+            `- **${f.severity.toUpperCase()}** ${f.title}: \`${f.file}:${f.line}\`: ${f.applied ? "patch applied" : "patch ready"}`,
         )
       : ["- No confirmed security issues found."]),
     "",
@@ -527,7 +527,7 @@ export function reportMarkdown(input: {
     "",
     ...(dismissed.length
       ? dismissed.map(
-          (f) => `- **${f.title}** — \`${f.file}:${f.line}\`: ${f.checkerNote}`,
+          (f) => `- **${f.title}**: \`${f.file}:${f.line}\`: ${f.checkerNote}`,
         )
       : ["- None."]),
     "",

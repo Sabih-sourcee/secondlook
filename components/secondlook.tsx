@@ -16,17 +16,19 @@ import {
   type Settings,
 } from "@/lib/prefs";
 import { runZeroAiSlopAudit } from "@/src/engine/zeroAiSlopAgent";
-import { CodeIngestionService } from "@/src/services/githubIngestion";
+import { CodeIngestionService, parseGitHubRepoUrl } from "@/src/services/githubIngestion";
 import type { ConfirmedSlopFinding, ProjectSnapshot } from "@/src/types/slopAudit";
 import type { Finding, Project, Screen } from "@/lib/types";
 import { DetailScreen } from "./detail-screen";
 import { HomeScreen } from "./home-screen";
-import { AgentsScreen, SettingsScreen } from "./misc-screens";
+import { AgentsScreen, HelpGuideScreen, SettingsScreen } from "./misc-screens";
 import { ResultsScreen } from "./results-screen";
 import { ScanningScreen } from "./scanning-screen";
 import { Shell } from "./shell";
-import { SlopAuditResults, SlopScanScreen } from "./slop-panels";
+import type { SlopApiResponse } from "@/app/api/slop/route";
+import { SlopResultsScreen, SlopScanScreen, type SlopLevel } from "./slop-panels";
 import { SummaryScreen } from "./summary-screen";
+import { ApiKeyModal } from "./api-key-modal";
 
 function stripLineNumbers(content: string) {
   return content.replace(/^\d+: /gm, "");
@@ -105,9 +107,16 @@ export function SecondLook() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [scanMode, setScanMode] = useState<ScanMode>("security");
   const [slopSummary, setSlopSummary] = useState("");
+  const [slopLevel, setSlopLevel] = useState<SlopLevel>("low");
+  const [slopScannedFiles, setSlopScannedFiles] = useState<number | undefined>(undefined);
+  const [slopQuotaRemaining, setSlopQuotaRemaining] = useState<number | undefined>(undefined);
   const [slopProgress, setSlopProgress] = useState({ message: "Reading files...", scanned: 0, total: 0, live: 0 });
   const slopCancel = useRef(false);
   const modeRef = useRef<ScanMode>("security");
+  const offlineApprovedRef = useRef(false);
+  const [hasServerKey, setHasServerKey] = useState(false);
+  const [showApiKeyModal, setShowApiKeyModal] = useState(false);
+  const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
 
   useEffect(() => {
     const stored = loadSettings();
@@ -115,6 +124,15 @@ export function SecondLook() {
     setHistory(loadHistory());
     applyTheme(stored.theme);
     setReady(true);
+
+    fetch("/api/quota")
+      .then((res) => res.json())
+      .then((data) => {
+        if (data && typeof data.hasServerKey === "boolean") {
+          setHasServerKey(data.hasServerKey);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -139,6 +157,42 @@ export function SecondLook() {
   projectRef.current = project;
   findingsRef.current = findings;
   modeRef.current = scanMode;
+
+  const isApiKeyAttached = useCallback(() => {
+    return Boolean(
+      (settings.geminiApiKey && settings.geminiApiKey.trim()) ||
+        hasServerKey ||
+        offlineApprovedRef.current,
+    );
+  }, [settings.geminiApiKey, hasServerKey]);
+
+  const handleSaveApiKey = (newKey: string) => {
+    const updated = { ...settings, geminiApiKey: newKey };
+    setSettings(updated);
+    saveSettings(updated);
+    setShowApiKeyModal(false);
+    flash("API key saved");
+    if (pendingAction) {
+      const action = pendingAction;
+      setPendingAction(null);
+      action();
+    }
+  };
+
+  const handleContinueOffline = () => {
+    offlineApprovedRef.current = true;
+    setShowApiKeyModal(false);
+    if (pendingAction) {
+      const action = pendingAction;
+      setPendingAction(null);
+      action();
+    }
+  };
+
+  const handleCloseModal = () => {
+    setShowApiKeyModal(false);
+    setPendingAction(null);
+  };
 
   const flash = (message: string) => {
     setToast(message);
@@ -258,28 +312,105 @@ export function SecondLook() {
     setProject(nextProject);
     setFindings([]);
     setSlopSummary("");
-    setSlopProgress({ message: `Loaded ${snapshot.files.length} files from ${snapshot.repoName}`, scanned: 0, total: snapshot.files.length, live: 0 });
     setScreen("scanning");
-    const collected: Finding[] = [];
-    for await (const event of runZeroAiSlopAudit(snapshot)) {
+
+    const steps = [
+      "Processing 1 of 3: Preparing file patterns",
+      "Processing 2 of 3: Analyzing component hierarchy",
+      "Processing 3 of 3: Inspecting code craftsmanship",
+    ];
+    for (let s = 0; s < steps.length; s++) {
       if (slopCancel.current) return;
-      if (event.type === "AGENT_THINKING") {
-        setSlopProgress((current) => ({ ...current, scanned: event.filesScanned, total: event.totalFiles, message: event.message }));
-      } else if (event.type === "FINDING_CONFIRMED") {
-        collected.push(slopToFinding(event.finding, collected.length));
-        setSlopProgress((current) => ({ ...current, live: collected.length }));
-      } else if (event.type === "SCAN_COMPLETE") {
-        const nextFindings = event.report.findings.map((finding, index) => slopToFinding(finding, index));
-        setFindings(nextFindings);
-        setSlopSummary(event.report.summary);
-        remember(nextProject, nextFindings, "zero-slop");
-        setScreen("results");
+      setSlopProgress({
+        message: `${steps[s]}...`,
+        scanned: 0,
+        total: snapshot.files.length,
+        live: 0,
+      });
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+    if (slopCancel.current) return;
+
+    setSlopProgress({
+      message: `Analyzing ${snapshot.files.length} files with Zero AI Slop Agent...`,
+      scanned: snapshot.files.length,
+      total: snapshot.files.length,
+      live: 0,
+    });
+
+    try {
+      const response = await fetch("/api/slop", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          files: snapshot.files.map((f) => ({ path: f.path, content: f.content })),
+        }),
+      });
+
+      if (slopCancel.current) return;
+
+      const data = await response.json();
+      if (!response.ok) {
+        setHint(data?.error || "Zero AI Slop scan failed.");
+        setScreen("home");
+        return;
       }
+
+      const result = data as SlopApiResponse;
+      const nextFindings: Finding[] = result.findings.map((f, index) => ({
+        id: f.id || `slop-${index}`,
+        title: f.category,
+        file: f.file,
+        line: Number.parseInt(f.sectionOrLine.replace(/\D/g, ""), 10) || 1,
+        severity: f.severity,
+        why: f.reasoning,
+        before: f.sectionOrLine,
+        after: "",
+        finderNote: f.reasoning,
+        skepticNote: "",
+        checkerNote: f.reasoning,
+        listNote: f.sectionOrLine,
+        fixLabel: "Findings only",
+        fixDetail: "No code rewrite generated in Zero AI Slop mode.",
+        lines: [],
+        verdict: "confirmed",
+        applied: false,
+      }));
+
+      setFindings(nextFindings);
+      setSlopSummary(result.summary.overview);
+      setSlopLevel(result.summary.slopLevel);
+      setSlopScannedFiles(result.summary.scannedFiles);
+      setSlopQuotaRemaining(result.quota?.remainingRequests);
+      remember(nextProject, nextFindings, "zero-slop");
+      setScreen("results");
+    } catch (error) {
+      if (slopCancel.current) return;
+      setHint(error instanceof Error ? error.message : "Could not complete Zero AI Slop scan.");
+      setScreen("home");
     }
   }
 
   async function submitRepo(url: string) {
-    setHint("Reading the GitHub repository...");
+    let repoTitle = "GitHub Repository";
+    try {
+      const parsed = parseGitHubRepoUrl(url);
+      repoTitle = `${parsed.owner}/${parsed.repo}`;
+    } catch {
+      // url might be raw
+    }
+
+    const tentativeProject: Project = {
+      name: repoTitle,
+      path: url,
+      files: ["Connecting to repository..."],
+      source: "local",
+      contents: {},
+    };
+    setProject(tentativeProject);
+    setFindings([]);
+    setScreen("scanning");
+
     try {
       const snapshot = await CodeIngestionService.ingestGitHubRepo(url);
       setHint(null);
@@ -405,7 +536,16 @@ export function SecondLook() {
       />
 
       {screen === "home" && (
-        <HomeScreen mode={scanMode} onModeChange={setScanMode} onChoose={chooseFolder} onSubmitRepo={(url) => void submitRepo(url)} onDrop={onDrop} hint={hint} />
+        <HomeScreen
+          mode={scanMode}
+          onModeChange={setScanMode}
+          onChoose={chooseFolder}
+          onSubmitRepo={(url) => void submitRepo(url)}
+          onDrop={onDrop}
+          hint={hint}
+          apiKeyAttached={isApiKeyAttached()}
+          onOpenApiKeyModal={() => setShowApiKeyModal(true)}
+        />
       )}
       {screen === "scanning" && scanMode === "security" && project && (
         <ScanningScreen project={project} onStop={() => setScreen("home")} onDone={finishScan} />
@@ -417,6 +557,7 @@ export function SecondLook() {
           scanned={slopProgress.scanned}
           total={slopProgress.total}
           liveCount={slopProgress.live}
+          liveFindings={findings}
           onStop={() => {
             slopCancel.current = true;
             setScreen("home");
@@ -424,21 +565,28 @@ export function SecondLook() {
         />
       )}
       {screen === "results" && project && scanMode === "zero-slop" && (
-        <SlopAuditResults project={project} findings={findings} summary={slopSummary} />
+        <SlopResultsScreen
+          project={project}
+          findings={findings}
+          summary={slopSummary}
+          slopLevel={slopLevel}
+          scannedFilesCount={slopScannedFiles}
+          remainingRequests={slopQuotaRemaining}
+          onSubmitRepo={(url) => void submitRepo(url)}
+          onChooseFolder={() => void chooseFolder()}
+        />
       )}
       {screen === "results" && project && scanMode === "security" && (
         <ResultsScreen
           project={project}
           findings={findings}
+          mode={scanMode}
           durationLabel={durationLabel}
-          defaultFilter={settings.severityFilter}
-          showFalseAlarms={settings.showFalseAlarms}
-          compact={settings.density === "compact"}
+          geminiApiKey={settings.geminiApiKey}
           onOpen={(id) => {
             setSelectedId(id);
             setScreen("detail");
           }}
-          onApplyAll={() => void applyAndDownloadZip(true)}
           onExport={download}
           onSummary={() => setScreen("summary")}
         />
@@ -476,6 +624,7 @@ export function SecondLook() {
           project={project}
           findings={findings}
           scannedAt={scannedAt}
+          mode={scanMode}
           showFalseAlarms={settings.showFalseAlarms}
           onScanAgain={() => setScreen("home")}
           onDownload={download}
@@ -483,6 +632,7 @@ export function SecondLook() {
         />
       )}
       {screen === "agents" && <AgentsScreen />}
+      {screen === "help" && <HelpGuideScreen onBack={() => setScreen("home")} />}
       {screen === "settings" && (
         <SettingsScreen settings={settings} historyCount={history.length} onChange={setSettings} onClearHistory={clearHistory} />
       )}
@@ -492,6 +642,13 @@ export function SecondLook() {
           {toast}
         </div>
       )}
+      <ApiKeyModal
+        isOpen={showApiKeyModal}
+        initialKey={settings.geminiApiKey ?? ""}
+        onClose={handleCloseModal}
+        onSave={handleSaveApiKey}
+        onContinueOffline={handleContinueOffline}
+      />
     </Shell>
   );
 }

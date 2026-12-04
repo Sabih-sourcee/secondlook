@@ -12,14 +12,17 @@ import {
 } from 'lucide-react';
 import {
   DEFAULT_SETTINGS,
+  computeRunRequestCost,
+  getFixedRequestBudget,
   type AppSettings,
   type FileEntry,
   type InputKind,
+  type QuotaStatus,
   type RunHistoryItem,
   type RunMode,
   type StreamEvent,
 } from '@shared/contracts';
-import { fetchHistory, filterFolderFiles, streamRun, syncSettings } from '@/lib/api';
+import { fetchHistory, fetchQuota, filterFolderFiles, streamRun, syncSettings } from '@/lib/api';
 
 type ViewState = 'idle' | 'history' | 'rules' | 'active' | 'settings';
 type HomeTab = 'security' | 'zero-slop';
@@ -53,6 +56,7 @@ export default function App() {
   });
 
   const [history, setHistory] = useState<RunHistoryItem[]>([]);
+  const [quota, setQuota] = useState<QuotaStatus | null>(null);
   const [statusMessage, setStatusMessage] = useState('Ready');
   const [phase, setPhase] = useState<string>('initializing');
   const [reasoning, setReasoning] = useState<Array<{ agent: string; step: string; detail: string }>>([]);
@@ -69,6 +73,7 @@ export default function App() {
 
   useEffect(() => {
     fetchHistory().then(setHistory).catch(() => undefined);
+    fetchQuota().then(setQuota).catch(() => undefined);
   }, []);
 
   const updateSettings = (patch: Partial<AppSettings>) => {
@@ -87,13 +92,32 @@ export default function App() {
     abortRef.current = controller;
 
     const mode: RunMode = homeTab;
+    const currentRunCost = computeRunRequestCost(mode, settings.owaspChecks);
+
+    // Pre-flight quota check in UI
+    if (quota && quota.remainingRequests < currentRunCost) {
+      setView('active');
+      setPhase('completed');
+      setStatusMessage(
+        `Insufficient request quota: ${mode} requires ${currentRunCost} request(s), but only ${quota.remainingRequests} remain.`
+      );
+      setReasoning([
+        {
+          agent: 'system',
+          step: 'Quota Exceeded',
+          detail: `Run blocked cleanly before making model calls. Remaining requests: ${quota.remainingRequests}, Required: ${currentRunCost}.`,
+        },
+      ]);
+      return;
+    }
+
     setView('active');
     setIsRunning(true);
     setReasoning([]);
     setDiff(null);
     setTerminalLines([]);
     setShowTerminal(settings.autoOpenTerminal);
-    setStatusMessage('Starting two-agent pipeline...');
+    setStatusMessage('Starting fixed-budget execution...');
 
     await streamRun(
       {
@@ -115,8 +139,16 @@ export default function App() {
           setTerminalLines((prev) => [...prev, ev.line]);
         } else if (ev.type === 'error') {
           setStatusMessage(ev.message);
+          if (ev.remainingRequests !== undefined) {
+            setQuota((prev) => (prev ? { ...prev, remainingRequests: ev.remainingRequests! } : null));
+          }
         } else if (ev.type === 'done') {
           setStatusMessage(ev.summary);
+          setQuota((prev) =>
+            prev
+              ? { ...prev, remainingRequests: ev.remainingRequests }
+              : { limit: 20, remainingRequests: ev.remainingRequests, resetAt: Date.now() + 3600000 }
+          );
           fetchHistory().then(setHistory).catch(() => undefined);
         }
       },
@@ -172,20 +204,43 @@ export default function App() {
       >
         <button
           onClick={() => setView('idle')}
-          className="text-sm font-semibold tracking-tight hover:opacity-80"
+          className="flex items-center gap-2 text-sm font-semibold tracking-tight hover:opacity-80"
         >
-          SecondLook
+          <img src="/secondlook%20logo.png" alt="SecondLook" className="h-6 w-6 object-contain rounded-md" />
+          <span>SecondLook</span>
         </button>
 
-        <button
-          onClick={() => setView('settings')}
-          aria-label="Account & Settings"
-          className={`flex h-8 w-8 items-center justify-center rounded-full transition ${
-            isDark ? 'bg-zinc-800 text-zinc-200 hover:bg-zinc-700' : 'bg-zinc-900 text-white hover:bg-zinc-800'
-          }`}
-        >
-          <User className="h-4 w-4" />
-        </button>
+        <div className="flex items-center gap-3">
+          <div
+            className={`flex items-center gap-2 rounded-full px-3 py-1 text-xs font-medium border ${
+              quota && quota.remainingRequests <= 2
+                ? 'border-amber-500/40 bg-amber-500/10 text-amber-500'
+                : isDark
+                  ? 'border-zinc-800 bg-zinc-900 text-zinc-300'
+                  : 'border-zinc-200 bg-zinc-100 text-zinc-700'
+            }`}
+            title="Hourly request quota balance"
+          >
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                quota && quota.remainingRequests <= 2 ? 'bg-amber-500' : 'bg-emerald-500'
+              }`}
+            />
+            <span>
+              Quota: {quota ? `${quota.remainingRequests}/${quota.limit} reqs` : 'Checking...'}
+            </span>
+          </div>
+
+          <button
+            onClick={() => setView('settings')}
+            aria-label="Account & Settings"
+            className={`flex h-8 w-8 items-center justify-center rounded-full transition ${
+              isDark ? 'bg-zinc-800 text-zinc-200 hover:bg-zinc-700' : 'bg-zinc-900 text-white hover:bg-zinc-800'
+            }`}
+          >
+            <User className="h-4 w-4" />
+          </button>
+        </div>
       </header>
 
       <div className="flex flex-1 overflow-hidden">
@@ -341,6 +396,30 @@ export default function App() {
                     Connect Github
                   </button>
                 </div>
+
+                {/* Fixed Request Budget & Quota indicator */}
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-xs">
+                  <span
+                    className={`rounded-full px-3 py-1 font-mono text-[11px] ${
+                      isDark ? 'bg-zinc-900 text-zinc-400 border border-zinc-800' : 'bg-zinc-100 text-zinc-600 border border-zinc-200'
+                    }`}
+                  >
+                    Fixed Budget: {getFixedRequestBudget(homeTab)} {getFixedRequestBudget(homeTab) === 1 ? 'req' : 'reqs'}
+                  </span>
+                  <span className="text-zinc-500">•</span>
+                  <span
+                    className={`rounded-full px-3 py-1 font-mono text-[11px] ${
+                      isDark ? 'bg-zinc-900 text-zinc-400 border border-zinc-800' : 'bg-zinc-100 text-zinc-600 border border-zinc-200'
+                    }`}
+                  >
+                    Run Cost: {computeRunRequestCost(homeTab, settings.owaspChecks)} req{computeRunRequestCost(homeTab, settings.owaspChecks) > 1 ? 's' : ''}
+                  </span>
+                  {quota && quota.remainingRequests < computeRunRequestCost(homeTab, settings.owaspChecks) && (
+                    <span className="font-medium text-amber-500">
+                      ⚠️ Insufficient Quota ({quota.remainingRequests} remaining)
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
           )}
@@ -404,7 +483,12 @@ export default function App() {
                       <div className="text-sm">{statusMessage}</div>
                     </div>
                   </div>
-                  {isRunning && <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-indigo-500" />}
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-full bg-indigo-500/10 px-2.5 py-0.5 text-[10px] font-mono text-indigo-400">
+                      Budget: {getFixedRequestBudget(homeTab)} req{getFixedRequestBudget(homeTab) > 1 ? 's' : ''}
+                    </span>
+                    {isRunning && <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-indigo-500" />}
+                  </div>
                 </div>
 
                 <div className="space-y-2.5">

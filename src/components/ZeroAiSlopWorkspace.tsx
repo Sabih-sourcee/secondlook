@@ -63,8 +63,12 @@ export function ZeroAiSlopWorkspace() {
         if (event.type === "INGESTING_REPO") {
           setTotalFiles(event.filteredFileCount);
           setThinkingLine(`Loaded ${event.filteredFileCount} high-signal files from ${event.repoName}`);
+        } else if (event.type === "PACKING_UPFRONT") {
+          setThinkingLine(
+            `Packed ${event.totalFiles} files upfront (${event.totalChars} chars). Fixed Budget: ${event.fixedBudget} request (Remaining Quota: ${event.remainingRequests})`
+          );
         } else if (event.type === "STATIC_SCAN_COMPLETE") {
-          setThinkingLine(`Extracted ${event.signalCount} deterministic slop signals. Starting deep audit...`);
+          setThinkingLine(`Extracted ${event.signalCount} deterministic slop signals. Starting single-pass audit...`);
         } else if (event.type === "AGENT_THINKING") {
           setFilesScanned(event.filesScanned);
           setTotalFiles(event.totalFiles);
@@ -74,6 +78,10 @@ export function ZeroAiSlopWorkspace() {
         } else if (event.type === "SCAN_COMPLETE") {
           setReport(event.report);
           setView("results");
+        } else if (event.type === "ERROR") {
+          setErrorMsg(event.message);
+          setView("idle");
+          return;
         }
       }
     } catch (err) {
@@ -272,9 +280,30 @@ export function ZeroAiSlopWorkspace() {
             <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#1F242D] bg-[#0E1116] p-5">
               <div>
                 <p className="text-xs uppercase tracking-wider text-zinc-400">{report.repoName}</p>
-                <div className="mt-1 flex items-center gap-4">
-                  <span className="text-2xl font-semibold text-[#00E5A0]">
-                    {report.authenticityScore}/100 Authenticity
+                <div className="mt-2 flex flex-wrap items-center gap-3">
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${
+                      report.findings.length === 0
+                        ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-400"
+                        : report.findings.some((f) => f.severity === "high")
+                        ? "border-rose-500/30 bg-rose-500/15 text-rose-400"
+                        : "border-amber-500/30 bg-amber-500/15 text-amber-400"
+                    }`}
+                  >
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        report.findings.length === 0
+                          ? "bg-emerald-400"
+                          : report.findings.some((f) => f.severity === "high")
+                          ? "bg-rose-400"
+                          : "bg-amber-400"
+                      }`}
+                    />
+                    {report.findings.length === 0
+                      ? "Authentic"
+                      : report.findings.some((f) => f.severity === "high")
+                      ? "Heavy Slop"
+                      : "Needs Attention"}
                   </span>
                   <span className="text-sm text-zinc-400">
                     {report.findings.length} confirmed findings across {report.totalFilesScanned} files

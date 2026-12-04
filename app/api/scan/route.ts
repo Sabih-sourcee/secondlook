@@ -1,4 +1,8 @@
-import { runSecondLookAgents } from "@/lib/agents";
+import {
+  runSecondLookAgents,
+  SECURITY_AUDIT_REQUEST_COST,
+} from "@/lib/agents";
+import { consumeNextRequestQuota, getClientKey } from "@/lib/quota";
 import type { ScanEvent, ScanFilePayload } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -26,6 +30,32 @@ export async function POST(request: Request) {
     );
   }
 
+  // Requirement 3: Pre-flight Quota & Rate Limit Check
+  const clientKey = getClientKey(request);
+  const quotaCheck = consumeNextRequestQuota(clientKey, SECURITY_AUDIT_REQUEST_COST);
+  if (!quotaCheck.ok) {
+    const minutesLeft = Math.max(
+      1,
+      Math.ceil((quotaCheck.status.resetAt - Date.now()) / (60 * 1000)),
+    );
+    return new Response(
+      JSON.stringify({
+        error: `Insufficient request quota. Security Audit requires ${SECURITY_AUDIT_REQUEST_COST} requests, but you have ${quotaCheck.status.remainingRequests} remaining. Reset in ${minutesLeft}m.`,
+        code: "INSUFFICIENT_QUOTA",
+        requestCost: SECURITY_AUDIT_REQUEST_COST,
+        remainingRequests: quotaCheck.status.remainingRequests,
+        resetAt: quotaCheck.status.resetAt,
+      }),
+      {
+        status: 429,
+        headers: {
+          "Content-Type": "application/json",
+          "Retry-After": String(Math.ceil((quotaCheck.status.resetAt - Date.now()) / 1000)),
+        },
+      },
+    );
+  }
+
   const encoder = new TextEncoder();
 
   const stream = new ReadableStream({
@@ -42,11 +72,22 @@ export async function POST(request: Request) {
       };
 
       try {
-        await runSecondLookAgents(files, send, request.signal);
+        await runSecondLookAgents(
+          files,
+          send,
+          request.signal,
+          quotaCheck.status,
+        );
       } catch (err) {
         const message =
           err instanceof Error ? err.message : "Scan failed unexpectedly.";
-        send({ type: "error", message });
+        send({
+          type: "error",
+          message,
+          code: "EXECUTION_ERROR",
+          requestCost: SECURITY_AUDIT_REQUEST_COST,
+          remainingRequests: quotaCheck.status.remainingRequests,
+        });
       } finally {
         try {
           controller.close();
